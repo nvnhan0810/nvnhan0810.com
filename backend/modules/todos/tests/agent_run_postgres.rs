@@ -57,6 +57,7 @@ async fn database() -> PgPool {
         include_str!("../migrations/20261126000002_agent_auto_needs_repo.up.sql"),
         include_str!("../migrations/20261126000003_agent_pause.up.sql"),
         include_str!("../migrations/20261127000001_agent_auto_workspace.up.sql"),
+        include_str!("../migrations/20261127000002_agent_cleanup_on_close.up.sql"),
     ] {
         pool.execute(sqlx::raw_sql(sql)).await.unwrap();
     }
@@ -796,6 +797,66 @@ async fn pause_resume_and_cleanup_of_a_paused_task() {
             .is_empty()
     );
     assert!(runs::agent_resume(&pool, owner, id).await.is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires TODO_TEST_DATABASE_URL pointing to disposable PostgreSQL"]
+async fn closing_a_task_whose_run_ended_queues_the_cleanup_once() {
+    let pool = database().await;
+    let owner = user(&pool).await;
+    let p = project(&pool, owner, "ws-a").await;
+    let close = |status: &str| {
+        json!({"title":"T","description":"desc","status":status,"priority":"medium","project_id":p,
+            "is_urgent":true,"is_important":true,"agent_repo_id":"repo-1","agent_auto":true})
+    };
+    let queued_ids = |v: Value| -> Vec<(i64, String)> {
+        v["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| (t["id"].as_i64().unwrap(), t["mode"].as_str().unwrap().to_string()))
+            .collect()
+    };
+
+    // Succeeded (in review), then marked done: clone cleanup queued at once, branch and PR kept.
+    let done = simple_task(&pool, owner, p).await;
+    let claim = claim_one(&pool, owner, done).await;
+    send(&pool, owner, done, claim, json!({"state":"succeeded","branch":"agent/todo-1-fix","pr_url":"https://github.com/o/r/pull/10"}))
+        .await
+        .unwrap();
+    // Failed run, then rejected: cleanup discards branch and PR too.
+    let rejected = simple_task(&pool, owner, p).await;
+    let claim = claim_one(&pool, owner, rejected).await;
+    send(&pool, owner, rejected, claim, json!({"state":"failed","branch":"agent/todo-2-fix","error":"boom"}))
+        .await
+        .unwrap();
+    // Never touched by the Agent: nothing to clean.
+    let untouched = simple_task(&pool, owner, p).await;
+    sqlx::query("UPDATE todos SET agent_auto=false WHERE id=$1")
+        .bind(untouched)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(queued_ids(runs::cleanups(&pool, owner).await.unwrap()).is_empty());
+
+    for (id, status) in [(done, "done"), (rejected, "rejected"), (untouched, "done")] {
+        app::action(&pool, owner, &format!("/todos/{id}"), "PUT", &close(status))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        queued_ids(runs::cleanups(&pool, owner).await.unwrap()),
+        vec![(done, "keep".into()), (rejected, "discard".into())]
+    );
+    assert!(events(&pool, done).await.contains(&"cleanup".to_string()));
+
+    // Acknowledged: a later browser action does not queue it again.
+    runs::cleaned(&pool, owner, done).await.unwrap();
+    runs::cleaned(&pool, owner, rejected).await.unwrap();
+    app::action(&pool, owner, &format!("/todos/{done}"), "PUT", &close("done"))
+        .await
+        .unwrap();
+    assert!(queued_ids(runs::cleanups(&pool, owner).await.unwrap()).is_empty());
 }
 
 #[tokio::test]

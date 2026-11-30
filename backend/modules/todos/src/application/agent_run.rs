@@ -139,8 +139,9 @@ async fn cancel_live(tx: &mut Tx<'_>, owner: Uuid, id: i64) -> RunResult<()> {
 
 /// Run after every browser action, before commit. A live claim on a task that no longer
 /// qualifies (status moved, automation off, deleted, repo removed) is cancelled in one statement.
-/// A paused or live task that was closed (done/rejected) or deleted also queues a cleanup of the
-/// Agent's clone: `discard` (rejected/deleted) closes the PR and deletes the branch too.
+/// Any task the Agent worked on (live, paused or already ended) that was closed (done/rejected) or
+/// deleted also queues a cleanup of the Agent's clone: `discard` (rejected/deleted) closes the PR
+/// and deletes the branch too.
 pub async fn guard_live_claims(tx: &mut Tx<'_>, owner: Uuid) -> crate::application::Result<()> {
     sqlx::query(
         "WITH c AS (UPDATE todos SET agent_state='cancelled',agent_lease_until=NULL,agent_pause_requested=false,agent_cleanup=CASE WHEN status='done' AND deleted_at IS NULL THEN 'keep' ELSE 'discard' END WHERE user_id=$1 AND agent_state IN ('claimed','running','paused') AND (deleted_at IS NOT NULL OR status IN ('done','rejected')) RETURNING id) INSERT INTO todo_agent_events(user_id,todo_id,kind,message) SELECT $1,id,'cleanup','Công việc đã đóng: Agent sẽ dọn bản sao và nhánh dang dở.' FROM c",
@@ -150,6 +151,15 @@ pub async fn guard_live_claims(tx: &mut Tx<'_>, owner: Uuid) -> crate::applicati
     .await?;
     sqlx::query(
         "WITH c AS (UPDATE todos SET agent_state='cancelled',agent_lease_until=NULL WHERE user_id=$1 AND agent_state IN ('claimed','running') AND NOT (deleted_at IS NULL AND agent_auto AND project_id IS NOT NULL AND status IN ('todo','in_progress')) RETURNING id) INSERT INTO todo_agent_events(user_id,todo_id,kind,message) SELECT $1,id,'cancelled','Công việc đã đổi trạng thái hoặc tắt tự động xử lý trên Todo.' FROM c",
+    )
+    .bind(owner)
+    .execute(&mut **tx)
+    .await?;
+    // A task whose run already ended (succeeded/failed/cancelled/released) still has a clone: queue
+    // its cleanup as soon as it is closed or deleted. `agent_cleaned_at` keeps it from being queued
+    // again after the Agent acknowledged it.
+    sqlx::query(
+        "WITH c AS (UPDATE todos SET agent_cleanup=CASE WHEN status='done' AND deleted_at IS NULL THEN 'keep' ELSE 'discard' END WHERE user_id=$1 AND agent_attempts>0 AND agent_cleanup IS NULL AND agent_cleaned_at IS NULL AND agent_state NOT IN ('claimed','running','paused') AND (deleted_at IS NOT NULL OR status IN ('done','rejected')) RETURNING id) INSERT INTO todo_agent_events(user_id,todo_id,kind,message) SELECT $1,id,'cleanup','Công việc đã đóng: Agent sẽ dọn bản sao repo.' FROM c",
     )
     .bind(owner)
     .execute(&mut **tx)
@@ -221,7 +231,7 @@ pub async fn claim(
     let mut tasks = Vec::with_capacity(candidates.len());
     for c in candidates {
         let claim_id = Uuid::new_v4();
-        sqlx::query("UPDATE todos SET agent_state='claimed',agent_pause_requested=false,agent_cleanup=NULL,agent_claim_id=$3,agent_lease_until=now()+make_interval(secs=>$4),agent_attempts=agent_attempts+1 WHERE user_id=$1 AND id=$2")
+        sqlx::query("UPDATE todos SET agent_state='claimed',agent_pause_requested=false,agent_cleanup=NULL,agent_cleaned_at=NULL,agent_claim_id=$3,agent_lease_until=now()+make_interval(secs=>$4),agent_attempts=agent_attempts+1 WHERE user_id=$1 AND id=$2")
             .bind(owner)
             .bind(c.id)
             .bind(claim_id)
@@ -641,7 +651,7 @@ pub async fn cleaned(pool: &PgPool, owner: Uuid, id: i64) -> RunResult<Value> {
     let mut tx = pool.begin().await?;
     repo::lock(&mut tx, owner).await?;
     let affected = sqlx::query(
-        "UPDATE todos SET agent_cleanup=NULL WHERE user_id=$1 AND id=$2 AND agent_cleanup IS NOT NULL",
+        "UPDATE todos SET agent_cleanup=NULL,agent_cleaned_at=now() WHERE user_id=$1 AND id=$2 AND agent_cleanup IS NOT NULL",
     )
     .bind(owner)
     .bind(id)
