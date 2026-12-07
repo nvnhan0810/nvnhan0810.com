@@ -14,6 +14,7 @@ identity = { path = "../identity" }
 sqlx = { workspace = true, features = ["uuid", "json", "migrate"] }
 uuid.workspace = true
 tracing.workspace = true
+chrono.workspace = true
 
 
 apalis = { version = "1", features = ["retry"] }
@@ -25,4 +26,3 @@ app-resources = { path = "../../crates/app-resources" }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
-chrono.workspace = true

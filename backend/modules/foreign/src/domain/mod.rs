@@ -3,3 +3,5 @@
 pub mod dictionary;
 
 pub mod games;
+
+pub mod media_exam;
