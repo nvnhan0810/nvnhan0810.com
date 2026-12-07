@@ -152,6 +152,8 @@ async fn page(state: &ForeignState, owner: Uuid, path: &str) -> Result<Value, Ap
             } else if segments[3] == "exams" {
                 let exam_id = segments[4].parse().map_err(|_| missing())?;
                 super::media_exams::exam(&state.pool, owner, id, exam_id).await
+            } else if segments[3] == "transcript" && segments[4] == "edit" {
+                Ok(json!({"item":super::media::get(&state.pool,owner,id).await?}))
             } else {
                 Err(missing())
             }

@@ -143,7 +143,12 @@ mod tempfile_dir {
     }
 }
 
+/// Serializes writing and executing the fake CLI scripts. A concurrent fork
+/// while a script fd is still open makes `exec` fail with ETXTBSY.
+static SPAWN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn run_script(body: &str, timeout: Duration) -> Result<String, ModelError> {
+    let _guard = SPAWN_LOCK.lock().await;
     let dir = tempfile_dir::Dir::new();
     let cli = ClaudeCli::new(script(&dir, body).display().to_string(), None, timeout);
     cli.generate("prompt").await
@@ -181,6 +186,7 @@ async fn cli_other_failure_is_failed() {
 
 #[tokio::test]
 async fn cli_timeout_kills_process() {
+    let _guard = SPAWN_LOCK.lock().await;
     let dir = tempfile_dir::Dir::new();
     let pidfile = dir.0.join("pid");
     let body = format!("echo $$ > {}; exec sleep 30", pidfile.display());
