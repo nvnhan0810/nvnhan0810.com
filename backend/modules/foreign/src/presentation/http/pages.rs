@@ -115,7 +115,7 @@ async fn page(state: &ForeignState, owner: Uuid, path: &str) -> Result<Value, Ap
             Ok(json!({}))
         }
         "/home/media" => {
-            let items:Vec<Value>=sqlx::query_scalar("SELECT payload || jsonb_build_object('id',id) FROM foreign_media WHERE user_id=$1 ORDER BY id DESC").bind(owner).fetch_all(&state.pool).await.map_err(internal)?;
+            let items:Vec<Value>=sqlx::query_scalar("SELECT m.payload || jsonb_build_object('id',m.id,'transcript_verified_at',m.transcript_verified_at,'exam_count',(SELECT count(*) FROM foreign_media_exams e WHERE e.media_id=m.id)) FROM foreign_media m WHERE m.user_id=$1 ORDER BY m.id DESC").bind(owner).fetch_all(&state.pool).await.map_err(internal)?;
             Ok(json!({"items":items}))
         }
         "/home/profile" => {
@@ -145,12 +145,16 @@ async fn page(state: &ForeignState, owner: Uuid, path: &str) -> Result<Value, Ap
             let id = segments[2].parse().map_err(|_| missing())?;
             Ok(json!({"vocab":vocab(&state.pool,owner,id).await?}))
         }
-        _ if path.starts_with("/home/media/") => {
-            let id = segments
-                .get(2)
-                .and_then(|id| id.parse().ok())
-                .ok_or_else(missing)?;
-            Ok(json!({"item":super::media::get(&state.pool,owner,id).await?}))
+        _ if path.starts_with("/home/media/") && matches!(segments.len(), 3 | 5) => {
+            let id = segments[2].parse().map_err(|_| missing())?;
+            if segments.len() == 3 {
+                super::media_exams::detail(&state.pool, owner, id).await
+            } else if segments[3] == "exams" {
+                let exam_id = segments[4].parse().map_err(|_| missing())?;
+                super::media_exams::exam(&state.pool, owner, id, exam_id).await
+            } else {
+                Err(missing())
+            }
         }
         _ if mode(path).is_some() => {
             let mode = mode(path).ok_or_else(missing)?;
