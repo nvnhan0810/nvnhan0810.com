@@ -22,3 +22,7 @@ apalis-postgres = { version = "1" }
 app-config = { path = "../../crates/app-config" }
 
 app-resources = { path = "../../crates/app-resources" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+chrono.workspace = true
