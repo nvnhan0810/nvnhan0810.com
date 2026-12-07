@@ -1,24 +1,11 @@
 //! DB tests for exam selection and the generator run loop (task T-35 / s2).
 //!
-//! Needs a disposable PostgreSQL: set `TEST_DATABASE_URL` (or `DATABASE_URL`). Every test
-//! uses its own schema; because the advisory lock is database-wide, tests are serialised.
-//!
-//! The implementation was NOT available when these were written. ASSUMED API (adjust the
-//! imports/helpers if the real names differ):
-//! - `select_media(&PgPool, &mut dyn FnMut(usize) -> usize) -> Result<Option<Selection>, _>`
-//!   where the closure is the RNG: given `n` candidates it returns an index in `0..n`.
-//!   `Selection { media_id: i64, user_id: Uuid, level }` (`level` implements `Display`).
-//! - `run(&PgPool, &impl ExamModel, &GeneratorConfig, &RunOptions) -> Result<_, _>`,
-//!   `RunOptions { now: DateTime<FixedOffset>, dry_run: bool }` (`now` is the injected clock; the
-//!   cron window is checked against its local time).
-//! - `GeneratorConfig` fields `max_per_run`, `max_per_day`, `cooldown`; env keys
-//!   `FOREIGN_EXAM_MAX_PER_RUN`, `FOREIGN_EXAM_MAX_PER_DAY`; default window 02:00-05:00.
-//! - `ADVISORY_LOCK_KEY: i64`.
-//! - `ExamModel::generate(&self, &str) -> ModelResult` (native async fn in trait).
-//! - Request lifecycle uses `foreign_exam_requests.status` and `foreign_exam_generator_state`.
-use chrono::{DateTime, Duration as Span, FixedOffset, TimeZone, Utc};
-use foreign::exam_generator::{
-    ADVISORY_LOCK_KEY, ExamModel, GeneratorConfig, ModelResult, RunOptions, run, select_media,
+//! Needs a disposable PostgreSQL: set `TEST_DATABASE_URL`. Every test uses its own schema;
+//! because the advisory lock is database-wide, tests are serialised.
+use app_config::ConfigSource;
+use chrono::{DateTime, Duration as Span, TimeZone, Utc};
+use foreign::application::exam_generation::{
+    ExamGenConfig, ExamModel, LOCK_NAME, ModelError, run_once, select_scheduled,
 };
 use serde_json::{Value, json};
 use sqlx::{Executor, PgPool, postgres::PgPoolOptions};
@@ -34,14 +21,12 @@ use uuid::Uuid;
 
 const EXAMS: &str = "foreign_media_exams";
 const REQUESTS: &str = "foreign_exam_requests";
-const STATE: &str = "foreign_exam_generator_state";
 const INVALID: &str = "Invalid exam output";
 const SELECTION_POOL: usize = 5;
 const MAX_PER_RUN: u32 = 2;
 const MAX_PER_DAY: u32 = 3;
-const KEY_MAX_PER_RUN: &str = "FOREIGN_EXAM_MAX_PER_RUN";
-const KEY_MAX_PER_DAY: &str = "FOREIGN_EXAM_MAX_PER_DAY";
-const TZ_OFFSET_SECONDS: i32 = 7 * 3600;
+const COOLDOWN_MINUTES: i64 = 360;
+const TZ_OFFSET_HOURS: i64 = 7;
 
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -68,11 +53,11 @@ fn valid_output() -> String {
 
 /// Scripted model; once the script is empty it keeps returning valid output.
 struct Fake {
-    script: Mutex<VecDeque<ModelResult>>,
+    script: Mutex<VecDeque<Result<String, ModelError>>>,
     calls: AtomicUsize,
 }
 impl Fake {
-    fn new(script: Vec<ModelResult>) -> Self {
+    fn new(script: Vec<Result<String, ModelError>>) -> Self {
         Self {
             script: Mutex::new(script.into()),
             calls: AtomicUsize::new(0),
@@ -83,13 +68,13 @@ impl Fake {
     }
 }
 impl ExamModel for Fake {
-    async fn generate(&self, _prompt: &str) -> ModelResult {
+    async fn generate(&self, _prompt: &str) -> Result<String, ModelError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.script
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| ModelResult::Ok(valid_output()))
+            .unwrap_or_else(|| Ok(valid_output()))
     }
 }
 
@@ -102,9 +87,7 @@ struct Ctx {
 }
 
 fn database_url() -> String {
-    std::env::var("TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("set TEST_DATABASE_URL to a disposable database")
+    std::env::var("TEST_DATABASE_URL").expect("set TEST_DATABASE_URL to a disposable database")
 }
 
 fn sorted_sql(dir: &str) -> Vec<String> {
@@ -175,32 +158,39 @@ async fn setup() -> Ctx {
     }
 }
 
-fn config() -> GeneratorConfig {
-    let lookup = |key: &str| match key {
-        KEY_MAX_PER_RUN => Some(MAX_PER_RUN.to_string()),
-        KEY_MAX_PER_DAY => Some(MAX_PER_DAY.to_string()),
-        _ => None,
-    };
-    GeneratorConfig::from_lookup(lookup).expect("config")
+fn config() -> ExamGenConfig {
+    let values = [
+        ("FOREIGN_EXAM_MAX_PER_RUN", MAX_PER_RUN.to_string()),
+        ("FOREIGN_EXAM_MAX_PER_DAY", MAX_PER_DAY.to_string()),
+        ("FOREIGN_EXAM_MIN_INTERVAL_SECS", "0".to_owned()),
+        (
+            "FOREIGN_EXAM_COOLDOWN_MINUTES",
+            COOLDOWN_MINUTES.to_string(),
+        ),
+    ];
+    ExamGenConfig::from_source(&ConfigSource::from_values(
+        values.into_iter().map(|(k, v)| (k.to_owned(), v)),
+    ))
+    .expect("config")
 }
 
-fn local(hour: u32) -> DateTime<FixedOffset> {
-    let offset = FixedOffset::east_opt(TZ_OFFSET_SECONDS).unwrap();
-    let day = Utc::now().with_timezone(&offset).date_naive();
-    offset
-        .from_local_datetime(&day.and_hms_opt(hour, 0, 0).unwrap())
-        .unwrap()
+/// Today's date at `hour`:00 local time (UTC+7), as a UTC instant.
+fn local(hour: u32) -> DateTime<Utc> {
+    let day = (Utc::now() + Span::hours(TZ_OFFSET_HOURS)).date_naive();
+    Utc.from_utc_datetime(&day.and_hms_opt(hour, 0, 0).unwrap()) - Span::hours(TZ_OFFSET_HOURS)
 }
 
-fn real_now() -> DateTime<FixedOffset> {
-    Utc::now().with_timezone(&FixedOffset::east_opt(TZ_OFFSET_SECONDS).unwrap())
-}
-
-fn opts(now: DateTime<FixedOffset>) -> RunOptions {
-    RunOptions {
-        now,
-        dry_run: false,
-    }
+async fn run(
+    ctx: &Ctx,
+    model: &Fake,
+    config: &ExamGenConfig,
+    now: DateTime<Utc>,
+) -> foreign::application::exam_generation::RunOutcome {
+    let clock = move || now;
+    let mut pick = |_n: usize| 0usize;
+    run_once(&ctx.pool, model, config, &clock, &mut pick)
+        .await
+        .expect("run")
 }
 
 impl Ctx {
@@ -308,7 +298,7 @@ impl Ctx {
 
     async fn select(&self, pick: usize) -> Option<(i64, String)> {
         let mut rng = move |n: usize| pick.min(n - 1);
-        select_media(&self.pool, &mut rng)
+        select_scheduled(&self.pool, &[], &mut rng)
             .await
             .expect("select")
             .map(|s| (s.media_id, s.level.to_string()))
@@ -422,9 +412,7 @@ async fn manual_request_becomes_done_with_manual_exam() {
     let media = ctx.verified().await;
     let request = ctx.pending(media).await;
     let model = Fake::new(vec![]);
-    run(&ctx.pool, &model, &config(), &opts(local(14)))
-        .await
-        .expect("run");
+    run(&ctx, &model, &config(), local(14)).await;
     assert_eq!(model.calls(), 1);
     let (status, error, exam_id) = ctx.request_row(request).await;
     assert_eq!((status.as_str(), error), ("done", None));
@@ -444,10 +432,8 @@ async fn invalid_output_marks_request_failed() {
     let ctx = setup().await;
     let media = ctx.verified().await;
     let request = ctx.pending(media).await;
-    let model = Fake::new(vec![ModelResult::Ok("definitely not json".into())]);
-    run(&ctx.pool, &model, &config(), &opts(local(14)))
-        .await
-        .expect("run");
+    let model = Fake::new(vec![Ok("definitely not json".into())]);
+    run(&ctx, &model, &config(), local(14)).await;
     let (status, error, exam_id) = ctx.request_row(request).await;
     assert_eq!(status, "failed");
     assert!(error.unwrap_or_default().starts_with(INVALID));
@@ -464,9 +450,7 @@ async fn outside_window_only_manual_requests_are_processed() {
     ctx.verified().await;
     ctx.pending(manual).await;
     let model = Fake::new(vec![]);
-    run(&ctx.pool, &model, &config(), &opts(local(14)))
-        .await
-        .expect("run");
+    run(&ctx, &model, &config(), local(14)).await;
     assert_eq!(model.calls(), 1);
     assert_eq!(ctx.count(EXAMS, "source='cron'").await, 0);
     ctx.finish().await;
@@ -479,9 +463,7 @@ async fn inside_window_creates_cron_exams_up_to_max_per_run() {
         ctx.verified().await;
     }
     let model = Fake::new(vec![]);
-    run(&ctx.pool, &model, &config(), &opts(local(3)))
-        .await
-        .expect("run");
+    run(&ctx, &model, &config(), local(3)).await;
     assert_eq!(model.calls(), MAX_PER_RUN as usize);
     assert_eq!(
         ctx.count(EXAMS, "source='cron'").await,
@@ -497,29 +479,23 @@ async fn limit_pauses_requeues_and_stops_calls() {
     let request = ctx.pending(media).await;
     ctx.verified().await;
     let config = config();
-    let now = real_now();
-    let model = Fake::new(vec![ModelResult::Limit]);
-    run(&ctx.pool, &model, &config, &opts(now))
-        .await
-        .expect("run");
+    let now = local(14);
+    let model = Fake::new(vec![Err(ModelError::Limit("Usage limit reached".into()))]);
+    let outcome = run(&ctx, &model, &config, now).await;
     assert_eq!(model.calls(), 1, "no further calls after Limit");
+    assert!(outcome.hit_limit);
     assert_eq!(ctx.request_row(request).await.0, "pending");
-    let sql = format!("SELECT paused_until FROM {STATE} WHERE id=1");
-    let paused: DateTime<Utc> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .fetch_one(&ctx.pool)
-        .await
-        .unwrap();
-    let expected = now.with_timezone(&Utc) + Span::from_std(config.cooldown).unwrap();
+    let expected = Utc::now() + Span::minutes(COOLDOWN_MINUTES);
+    let paused = outcome.paused_until.expect("paused_until");
     assert!(
         (paused - expected).num_seconds().abs() < 120,
         "paused_until {paused}, expected ~{expected}"
     );
 
     let second = Fake::new(vec![]);
-    run(&ctx.pool, &second, &config, &opts(now))
-        .await
-        .expect("paused run is Ok");
+    let again = run(&ctx, &second, &config, now).await;
     assert_eq!(second.calls(), 0);
+    assert!(again.paused_until.is_some());
     assert_eq!(ctx.request_row(request).await.0, "pending");
     ctx.finish().await;
 }
@@ -530,19 +506,11 @@ async fn max_per_day_blocks_scheduled_calls() {
     let now = local(3);
     let done = ctx.verified().await;
     for _ in 0..MAX_PER_DAY {
-        ctx.exam(
-            done,
-            "medium",
-            "cron",
-            now.with_timezone(&Utc) - Span::hours(1),
-        )
-        .await;
+        ctx.exam(done, "medium", "cron", now - Span::hours(1)).await;
     }
     ctx.verified().await;
     let model = Fake::new(vec![]);
-    run(&ctx.pool, &model, &config(), &opts(now))
-        .await
-        .expect("run");
+    run(&ctx, &model, &config(), now).await;
     assert_eq!(model.calls(), 0);
     ctx.finish().await;
 }
@@ -552,17 +520,9 @@ async fn stale_running_request_is_requeued_and_processed() {
     let ctx = setup().await;
     let media = ctx.verified().await;
     let now = local(14);
-    let stale = ctx
-        .request(
-            media,
-            "running",
-            now.with_timezone(&Utc) - Span::minutes(31),
-        )
-        .await;
+    let stale = ctx.request(media, "running", now - Span::minutes(31)).await;
     let model = Fake::new(vec![]);
-    run(&ctx.pool, &model, &config(), &opts(now))
-        .await
-        .expect("run");
+    run(&ctx, &model, &config(), now).await;
     assert_eq!(model.calls(), 1);
     assert_eq!(ctx.request_row(stale).await.0, "done");
     ctx.finish().await;
@@ -574,40 +534,34 @@ async fn held_advisory_lock_skips_the_run() {
     let media = ctx.verified().await;
     let request = ctx.pending(media).await;
     let mut holder = ctx.pool.acquire().await.unwrap();
-    sqlx::query("SELECT pg_advisory_lock($1)")
-        .bind(ADVISORY_LOCK_KEY)
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(LOCK_NAME)
         .execute(&mut *holder)
         .await
         .unwrap();
     let model = Fake::new(vec![]);
-    let result = run(&ctx.pool, &model, &config(), &opts(local(3))).await;
-    sqlx::query("SELECT pg_advisory_unlock($1)")
-        .bind(ADVISORY_LOCK_KEY)
+    let outcome = run(&ctx, &model, &config(), local(3)).await;
+    sqlx::query("SELECT pg_advisory_unlock(hashtext($1))")
+        .bind(LOCK_NAME)
         .execute(&mut *holder)
         .await
         .unwrap();
     drop(holder);
-    result.expect("lock held elsewhere is not an error");
+    assert!(outcome.locked, "lock held elsewhere reports locked");
     assert_eq!(model.calls(), 0);
     assert_eq!(ctx.request_row(request).await.0, "pending");
     ctx.finish().await;
 }
 
 #[tokio::test]
-async fn dry_run_makes_no_calls_and_no_inserts() {
+async fn selection_is_read_only() {
+    // `--dry-run` lives in the console command and only calls `select_scheduled`;
+    // selection must therefore never insert exams or touch requests.
     let ctx = setup().await;
     let manual = ctx.verified().await;
     ctx.verified().await;
     let request = ctx.pending(manual).await;
-    let model = Fake::new(vec![]);
-    let options = RunOptions {
-        now: local(3),
-        dry_run: true,
-    };
-    run(&ctx.pool, &model, &config(), &options)
-        .await
-        .expect("run");
-    assert_eq!(model.calls(), 0);
+    let _ = ctx.select(0).await;
     assert_eq!(ctx.count(EXAMS, "true").await, 0);
     assert_eq!(ctx.count(REQUESTS, "true").await, 1);
     assert_eq!(ctx.request_row(request).await.0, "pending");
