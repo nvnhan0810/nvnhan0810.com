@@ -272,7 +272,7 @@ impl Ctx {
 
     async fn exam(&self, media: i64, user: Uuid, questions: Value, age_minutes: i32) -> i64 {
         let sql = format!(
-            "INSERT INTO {EXAMS}(media_id,user_id,level,questions,created_at) VALUES($1,$2,'medium',$3,now()-make_interval(mins=>$4)) RETURNING id"
+            "INSERT INTO {EXAMS}(media_id,user_id,level,source,questions,created_at) VALUES($1,$2,'medium','manual',$3,now()-make_interval(mins=>$4)) RETURNING id"
         );
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(media)
