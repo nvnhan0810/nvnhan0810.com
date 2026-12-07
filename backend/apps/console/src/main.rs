@@ -1,4 +1,4 @@
-const USAGE: &str = "Usage: console <seed | master-data | queue:work | queue:retry-failed | todo:sweep-agent-leases | wallets:auto-pay-due | wallets:process-reminders | wallets:process-periods | wallets:migrate-legacy --source <legacy-path> [--dry-run] [--replace]>\nReads DB_* from environment/.env; run migrations first.";
+const USAGE: &str = "Usage: console <seed | master-data | queue:work | queue:retry-failed | todo:sweep-agent-leases | foreign:generate-exams [--dry-run] | wallets:auto-pay-due | wallets:process-reminders | wallets:process-periods | wallets:migrate-legacy --source <legacy-path> [--dry-run] [--replace]>\nReads DB_* from environment/.env; run migrations first.";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -6,6 +6,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         [command, rest @ ..] if command == "wallets:migrate-legacy" => {
             console::commands::migrate_wallets_legacy::run(rest).await?
+        }
+        [command, rest @ ..] if command == "foreign:generate-exams" => {
+            console::commands::foreign_exams::run(rest).await?
         }
         [] => println!("{USAGE}"),
         [command] if command == "--help" || command == "-h" => println!("{USAGE}"),

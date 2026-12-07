@@ -18,6 +18,7 @@ export enum RoutePath {
   media = '/media',
   mediaDetail = '/media/:id',
   transcriptEdit = '/media/:id/transcript/edit',
+  mediaExam = '/media/:id/exams/:examId',
   profile = '/profile',
   notFound = '/:pathMatch(.*)*',
 }
@@ -39,6 +40,7 @@ const pagePaths = [
   RoutePath.media,
   RoutePath.mediaDetail,
   RoutePath.transcriptEdit,
+  RoutePath.mediaExam,
   RoutePath.profile,
 ]
 

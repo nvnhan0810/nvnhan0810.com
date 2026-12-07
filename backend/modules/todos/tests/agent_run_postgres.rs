@@ -814,7 +814,12 @@ async fn closing_a_task_whose_run_ended_queues_the_cleanup_once() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|t| (t["id"].as_i64().unwrap(), t["mode"].as_str().unwrap().to_string()))
+            .map(|t| {
+                (
+                    t["id"].as_i64().unwrap(),
+                    t["mode"].as_str().unwrap().to_string(),
+                )
+            })
             .collect()
     };
 
@@ -827,9 +832,15 @@ async fn closing_a_task_whose_run_ended_queues_the_cleanup_once() {
     // Failed run, then rejected: cleanup discards branch and PR too.
     let rejected = simple_task(&pool, owner, p).await;
     let claim = claim_one(&pool, owner, rejected).await;
-    send(&pool, owner, rejected, claim, json!({"state":"failed","branch":"agent/todo-2-fix","error":"boom"}))
-        .await
-        .unwrap();
+    send(
+        &pool,
+        owner,
+        rejected,
+        claim,
+        json!({"state":"failed","branch":"agent/todo-2-fix","error":"boom"}),
+    )
+    .await
+    .unwrap();
     // Never touched by the Agent: nothing to clean.
     let untouched = simple_task(&pool, owner, p).await;
     sqlx::query("UPDATE todos SET agent_auto=false WHERE id=$1")
@@ -853,9 +864,15 @@ async fn closing_a_task_whose_run_ended_queues_the_cleanup_once() {
     // Acknowledged: a later browser action does not queue it again.
     runs::cleaned(&pool, owner, done).await.unwrap();
     runs::cleaned(&pool, owner, rejected).await.unwrap();
-    app::action(&pool, owner, &format!("/todos/{done}"), "PUT", &close("done"))
-        .await
-        .unwrap();
+    app::action(
+        &pool,
+        owner,
+        &format!("/todos/{done}"),
+        "PUT",
+        &close("done"),
+    )
+    .await
+    .unwrap();
     assert!(queued_ids(runs::cleanups(&pool, owner).await.unwrap()).is_empty());
 }
 

@@ -83,7 +83,7 @@ pub async fn preview(
     ))
 }
 pub async fn get(pool: &sqlx::PgPool, user: uuid::Uuid, id: i64) -> Result<Value, ApiError> {
-    sqlx::query_scalar("SELECT payload || jsonb_build_object('id',id) FROM foreign_media WHERE id=$1 AND user_id=$2").bind(id).bind(user).fetch_optional(pool).await.map_err(internal)?.ok_or_else(missing)
+    sqlx::query_scalar("SELECT payload || jsonb_build_object('id',id,'transcript_verified_at',transcript_verified_at) FROM foreign_media WHERE id=$1 AND user_id=$2").bind(id).bind(user).fetch_optional(pool).await.map_err(internal)?.ok_or_else(missing)
 }
 pub async fn action(
     state: &ForeignState,
@@ -235,6 +235,20 @@ pub async fn action(
         .execute(&mut *tx)
         .await
         .map_err(internal)?;
+        format!("/home/media/{id}")
+    } else if pieces.get(3) == Some(&"verify-transcript") && pieces.len() == 4 && method == "POST" {
+        super::media_exams::verify(&mut tx, user, id, &payload).await?;
+        format!("/home/media/{id}")
+    } else if pieces.get(3) == Some(&"verify-transcript") && pieces.len() == 4 && method == "DELETE"
+    {
+        super::media_exams::unverify(&mut tx, user, id).await?;
+        format!("/home/media/{id}")
+    } else if pieces.get(3) == Some(&"exams") && pieces.len() == 4 && method == "POST" {
+        super::media_exams::request(&mut tx, user, id, data).await?;
+        format!("/home/media/{id}")
+    } else if pieces.get(3) == Some(&"exams") && pieces.len() == 5 && method == "DELETE" {
+        let exam_id = pieces[4].parse::<i64>().map_err(|_| missing())?;
+        super::media_exams::delete(&mut tx, user, id, exam_id).await?;
         format!("/home/media/{id}")
     } else if pieces.get(3) == Some(&"listened") && method == "POST" {
         sqlx::query("INSERT INTO foreign_listen_logs(user_id,media_id) VALUES($1,$2)")

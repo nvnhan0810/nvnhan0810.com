@@ -180,7 +180,10 @@ pub fn create(a: &mut Account, d: &Value) -> Result<i64> {
 /// Kỳ được coi là đã TT khi đã đánh dấu trả hoặc đã qua ngày đến hạn (so với hôm nay).
 /// Mọi tính toán tổng nợ, lãi còn lại, số kỳ đã trả và kế hoạch trả nợ đều dùng hàm này.
 pub fn period_settled(r: &Value) -> bool {
-    flag(r, "is_paid") || date(text(r, "due_date")).map(|d| d < today()).unwrap_or(false)
+    flag(r, "is_paid")
+        || date(text(r, "due_date"))
+            .map(|d| d < today())
+            .unwrap_or(false)
 }
 pub fn remaining(loan: &Value) -> i64 {
     if flag(loan, "is_settled") {

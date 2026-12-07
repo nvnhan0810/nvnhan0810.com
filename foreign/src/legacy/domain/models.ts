@@ -40,6 +40,8 @@ export interface MediaSummary {
   processing_status?: string
   status?: string
   transcript?: string | null
+  transcript_verified_at?: string | null
+  exam_count?: number
 }
 export interface QuizQuestion {
   vocabulary_id: number
