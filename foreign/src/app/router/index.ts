@@ -51,6 +51,7 @@ export const router = createRouter({
       name: 'transcript',
       component: PageView,
     },
+    { path: RoutePath.mediaExam, name: 'media-exam', component: PageView },
     { path: RoutePath.profile, name: 'profile', component: PageView },
     { path: RoutePath.notFound, redirect: RoutePath.index },
   ],

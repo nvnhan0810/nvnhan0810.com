@@ -230,6 +230,14 @@ onUnmounted(() => {
                 >
                 · {{ String(item.type || '').toUpperCase() }}
               </p>
+              <p class="subtitle">
+                <span
+                  v-if="item.transcript_verified_at"
+                  class="difficulty-tag difficulty-tag--beginner"
+                  >Đã chuẩn hóa</span
+                >
+                <span class="muted">{{ item.exam_count ?? 0 }} đề</span>
+              </p>
             </div>
           </Link>
           <div class="action-menu">

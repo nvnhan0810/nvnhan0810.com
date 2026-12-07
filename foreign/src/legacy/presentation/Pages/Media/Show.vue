@@ -19,6 +19,17 @@ import {
   parseTranscriptSegments,
   type TranscriptSegment,
 } from '@/domain/transcript-sync'
+import {
+  EXAM_LEVELS,
+  EXAM_LEVEL_LABELS,
+  EXAM_SOURCE_LABELS,
+  defaultExamLevel,
+  formatExamDate,
+  isExamRequestActive,
+  type ExamLevel,
+  type ExamRequest,
+  type ExamSummary,
+} from '../../../../modules/foreign/domain/listening-exam'
 
 type MediaShowItem = {
   id: number
@@ -34,19 +45,28 @@ type MediaShowItem = {
   analysis_status: string | null
   transcript_status?: string | null
   transcript_error?: string | null
+  transcript_verified_at?: string | null
 }
 
-const props = defineProps<{
-  item: MediaShowItem
-}>()
+const props = withDefaults(
+  defineProps<{
+    item: MediaShowItem
+    exams?: ExamSummary[]
+    exam_request?: ExamRequest | null
+  }>(),
+  { exams: () => [], exam_request: null },
+)
+
+const examActive = computed(() => isExamRequestActive(props.exam_request))
 
 const transcriptPending = computed(() =>
   ['queued', 'running'].includes(props.item.transcript_status || ''),
 )
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let polling = false
+const needsPolling = computed(() => transcriptPending.value || examActive.value)
 watch(
-  transcriptPending,
+  needsPolling,
   (pending) => {
     clearInterval(pollTimer)
     if (pending)
@@ -66,6 +86,51 @@ watch(
 )
 onUnmounted(() => clearInterval(pollTimer))
 const listened = useForm({})
+const verifyForm = useForm({})
+const examForm = useForm({ level: defaultExamLevel(props.item.difficulty) })
+const deleteForm = useForm({})
+const page0 = usePage()
+const actionError = computed((): string => {
+  const errors = page0.props.errors as Record<string, string> | undefined
+  return errors?.request ?? errors?.error ?? ''
+})
+
+const isVerified = computed((): boolean =>
+  Boolean(props.item.transcript_verified_at),
+)
+const hasTranscript = computed(
+  (): boolean =>
+    Boolean(props.item.transcript?.trim()) ||
+    parseTranscriptSegments(props.item.transcript_segments).length > 0,
+)
+
+function toggleVerified(): void {
+  verifyForm.clearErrors()
+  const path = appPath(`/home/media/${props.item.id}/verify-transcript`)
+  if (isVerified.value) verifyForm.delete(path)
+  else verifyForm.post(path)
+}
+
+function selectLevel(level: ExamLevel): void {
+  examForm.level = level
+}
+
+function createExam(): void {
+  examForm.clearErrors()
+  examForm.post(appPath(`/home/media/${props.item.id}/exams`))
+}
+
+function deleteExam(exam: ExamSummary): void {
+  if (!window.confirm('Xóa đề này?')) return
+  deleteForm.clearErrors()
+  deleteForm.delete(appPath(`/home/media/${props.item.id}/exams/${exam.id}`))
+}
+
+function examHref(exam: ExamSummary): string {
+  return RoutePath.mediaExam
+    .replace(':id', String(props.item.id))
+    .replace(':examId', String(exam.id))
+}
 const captionForm = useForm({})
 function markListened() {
   listened.post(appPath(`/home/media/${props.item.id}/listened`))
@@ -253,6 +318,13 @@ function onTranscriptSeek(seconds: number): void {
             <div class="transcript-panel-heading">
               <h2 class="transcript-panel-title">Transcript</h2>
               <span
+                class="verify-badge"
+                :class="{ 'verify-badge--on': isVerified }"
+                >{{
+                  isVerified ? 'Đã chuẩn hóa transcript' : 'Chưa chuẩn hóa'
+                }}</span
+              >
+              <span
                 class="difficulty-tag"
                 :class="`difficulty-tag--${item.difficulty || 'intermediate'}`"
                 >{{ difficultyLabel }}</span
@@ -346,6 +418,14 @@ function onTranscriptSeek(seconds: number): void {
           <button
             type="button"
             class="btn btn-sm btn-secondary"
+            :disabled="verifyForm.processing || (!isVerified && !hasTranscript)"
+            @click="toggleVerified"
+          >
+            {{ isVerified ? 'Bỏ đánh dấu' : 'Đánh dấu đã chuẩn hóa' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
             :disabled="listened.processing"
             @click="markListened"
           >
@@ -353,11 +433,167 @@ function onTranscriptSeek(seconds: number): void {
           </button>
         </section>
       </div>
+
+      <section class="exam-panel" aria-label="Đề luyện nghe">
+        <h2 class="transcript-panel-title">Đề luyện nghe</h2>
+        <div class="exam-level-picker" role="group" aria-label="Chọn cấp độ">
+          <button
+            v-for="level in EXAM_LEVELS"
+            :key="level"
+            type="button"
+            class="exam-level-option"
+            :class="{ active: examForm.level === level }"
+            :aria-pressed="examForm.level === level"
+            @click="selectLevel(level)"
+          >
+            {{ EXAM_LEVEL_LABELS[level] }}
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn exam-create"
+          :disabled="!isVerified || examActive || examForm.processing"
+          @click="createExam"
+        >
+          {{ examActive ? 'Đang tạo đề…' : 'Tạo đề' }}
+        </button>
+        <p v-if="!isVerified" class="muted exam-hint">
+          Cần chuẩn hóa transcript trước
+        </p>
+        <p v-else-if="examActive" class="muted exam-hint">
+          Đề sẽ được tạo trong vài phút
+        </p>
+        <p
+          v-else-if="exam_request?.status === 'failed'"
+          class="alert alert-error"
+          role="alert"
+        >
+          {{ exam_request.error || 'Tạo đề thất bại. Hãy thử lại.' }}
+        </p>
+        <p v-if="actionError" class="alert alert-error" role="alert">
+          {{ actionError }}
+        </p>
+
+        <p v-if="exams.length === 0" class="muted exam-empty">Chưa có đề nào</p>
+        <ul v-else class="exam-list">
+          <li v-for="exam in exams" :key="exam.id" class="exam-row">
+            <Link :href="examHref(exam)" class="exam-row-link">
+              <span
+                class="exam-level-badge"
+                :class="`exam-level-badge--${exam.level}`"
+                >{{ EXAM_LEVEL_LABELS[exam.level] }}</span
+              >
+              <span>{{ exam.question_count }} câu</span>
+              <span class="muted">{{ formatExamDate(exam.created_at) }}</span>
+              <span class="muted">{{ EXAM_SOURCE_LABELS[exam.source] }}</span>
+            </Link>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              :disabled="deleteForm.processing"
+              aria-label="Xóa đề"
+              @click="deleteExam(exam)"
+            >
+              Xóa
+            </button>
+          </li>
+        </ul>
+      </section>
     </div>
   </AppLayout>
 </template>
 
 <style scoped>
+.verify-badge,
+.exam-level-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--btn-secondary-bg);
+  color: var(--muted);
+}
+.verify-badge--on,
+.exam-level-badge--easy {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.exam-level-badge--medium {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.exam-level-badge--hard {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.exam-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.exam-level-picker {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--btn-secondary-bg);
+  border-radius: 10px;
+}
+.exam-level-option {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.exam-level-option.active {
+  background: var(--card);
+  color: var(--primary);
+  box-shadow: 0 1px 3px var(--shadow-nav);
+}
+.exam-create {
+  width: 100%;
+}
+.exam-hint,
+.exam-empty {
+  margin: 0;
+  font-size: 13px;
+}
+.exam-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exam-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exam-row-link {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+}
 .media-layout-toggle,
 .transcript-collapse-toggle {
   display: inline-flex;
