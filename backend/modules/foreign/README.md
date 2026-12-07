@@ -225,3 +225,42 @@ authenticated owner, and another user's media or exam returns 404.
 - `POST /home/media/{id}/exams` with `{"level":"easy|medium|hard"}`: queues a request. 400 `Invalid exam level`,
   `Transcript is not verified` or `Exam generation already in progress`.
 - `DELETE /home/media/{id}/exams/{examId}`: deletes the exam.
+
+### Exam generator (`foreign:generate-exams`)
+
+A console command, run from cron on the VM; the web server never shells out. The VM must have a logged-in `claude` CLI
+(`claude -p --output-format json`, prompt on stdin).
+
+```
+*/10 * * * * <console> foreign:generate-exams
+```
+
+Manual requests (queued from the UI) are picked up within about 10 minutes, at any hour. Scheduled generation only runs
+when local time is inside `FOREIGN_EXAM_WINDOW` (default 02:00-05:00, `FOREIGN_EXAM_UTC_OFFSET_HOURS` default 7).
+`--dry-run` prints the media and level the scheduler would pick, without calling the model.
+
+Scheduled selection (all users, verified non-empty transcripts, no pending/running request):
+1. media with no exam, oldest `transcript_verified_at` first;
+2. otherwise one of the 5 media with the fewest exams, longest since last listened (never listened first), chosen at random.
+The level is the one with the fewest exams for that media; ties go to the media difficulty
+(beginner→easy, intermediate→medium, advanced→hard), then easy, medium, hard. Scheduled exams have `source='cron'`.
+
+Safety: one run at a time (`pg_try_advisory_lock`), stale `running` requests (30 min) go back to `pending`, at most
+`FOREIGN_EXAM_MAX_PER_RUN` model calls per run with `FOREIGN_EXAM_MIN_INTERVAL_SECS` between them, and scheduled exams
+stop at `FOREIGN_EXAM_MAX_PER_DAY` per 24 hours. When the CLI reports a rate/usage/token/quota limit the generator sets
+`paused_until` (now + `FOREIGN_EXAM_COOLDOWN_MINUTES`) and `last_error`, puts the current request back to `pending`
+and stops; later runs exit until the pause ends. Invalid output, timeouts and other failures mark the request `failed`.
+
+| Key | Default |
+|---|---|
+| `FOREIGN_EXAM_CLAUDE_BIN` | `claude` |
+| `FOREIGN_EXAM_CLAUDE_MODEL` | unset (CLI default) |
+| `FOREIGN_EXAM_TIMEOUT_SECS` | 300 |
+| `FOREIGN_EXAM_MAX_PER_RUN` | 3 |
+| `FOREIGN_EXAM_MIN_INTERVAL_SECS` | 60 |
+| `FOREIGN_EXAM_MAX_PER_DAY` | 20 |
+| `FOREIGN_EXAM_COOLDOWN_MINUTES` | 360 |
+| `FOREIGN_EXAM_WINDOW` | `02:00-05:00` |
+| `FOREIGN_EXAM_UTC_OFFSET_HOURS` | 7 |
+
+Invalid values make the command fail at startup.

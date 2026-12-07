@@ -12,3 +12,5 @@ pub mod postgres_queue;
 pub mod youtube;
 
 pub mod practice;
+
+pub mod claude_cli;
