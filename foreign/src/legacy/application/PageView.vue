@@ -14,6 +14,7 @@ import Hangman from '../presentation/Pages/Puzzle/Hangman.vue'
 import WordSearch from '../presentation/Pages/Puzzle/WordSearch.vue'
 import Media from '../presentation/Pages/Media/Index.vue'
 import MediaShow from '../presentation/Pages/Media/Show.vue'
+import MediaExam from '../presentation/Pages/Media/Exam.vue'
 import Transcript from '../presentation/Pages/Media/EditTranscript.vue'
 import Profile from '../presentation/Pages/Profile/Show.vue'
 const route = useRoute()
@@ -33,6 +34,7 @@ const components = {
   'word-search': WordSearch,
   media: Media,
   'media-detail': MediaShow,
+  'media-exam': MediaExam,
   transcript: Transcript,
   profile: Profile,
 }
