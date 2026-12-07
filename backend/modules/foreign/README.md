@@ -204,3 +204,24 @@ not for distractor options, repeated answers or rating changes.
 Run migration `20261105000001_vocabulary_memory` before starting the updated API.
 It adds `foreign_vocabulary_memory`, tied to the owner's saved vocabulary with
 cascade deletion; existing words start unrated. No existing migration is changed.
+
+## Listening exams
+
+Migration `20261207000001_media_exams` adds `foreign_media.transcript_verified_at`, `foreign_media_exams`,
+`foreign_exam_requests` (one pending/running request per media) and the single-row `foreign_exam_generator_state`.
+The generator is a separate component; these endpoints only expose and queue its data. Everything is scoped to the
+authenticated owner, and another user's media or exam returns 404.
+
+`GET /foreign/pages?path=...`
+- `/home/media`: each item also has `transcript_verified_at` (RFC3339 or null) and `exam_count`.
+- `/home/media/{id}`: `{item, exams:[{id,level,source,question_count,created_at}], exam_request}`. `exam_request` is the
+  newest pending/running request, or a failed one newer than the newest exam; otherwise `null`.
+- `/home/media/{id}/exams/{examId}`: `{item, exam:{id,level,source,created_at,questions}}`. Questions are returned as stored:
+  `{type: vocabulary|context|detail|paraphrase, prompt, options[4], answer 0..3, explanation}`.
+
+`POST /foreign/actions` (`{path, method, data}`, returns `{redirect}`)
+- `POST /home/media/{id}/verify-transcript`: marks verified (keeps the first timestamp); 400 `Transcript is empty` if blank.
+- `DELETE /home/media/{id}/verify-transcript`: clears the mark. Editing the transcript does not clear it.
+- `POST /home/media/{id}/exams` with `{"level":"easy|medium|hard"}`: queues a request. 400 `Invalid exam level`,
+  `Transcript is not verified` or `Exam generation already in progress`.
+- `DELETE /home/media/{id}/exams/{examId}`: deletes the exam.
