@@ -446,6 +446,29 @@ impl Ctx {
 }
 
 #[tokio::test]
+async fn transcript_edit_page_returns_own_media_item_and_404_for_others() {
+    let ctx = setup().await;
+    let id = ctx.media(ctx.owner, "hello world").await;
+    let foreign_id = ctx.media(ctx.other, "hello world").await;
+
+    let (status, body) = ctx
+        .get(ctx.owner, &format!("/home/media/{id}/transcript/edit"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["item"]["id"], json!(id));
+    assert_eq!(body["item"]["transcript"], json!("hello world"));
+
+    let (status, _) = ctx
+        .get(
+            ctx.owner,
+            &format!("/home/media/{foreign_id}/transcript/edit"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    ctx.finish().await;
+}
+
+#[tokio::test]
 async fn media_detail_lists_exams_newest_first_with_question_count() {
     let ctx = setup().await;
     let id = ctx.verified_media(ctx.owner).await;
