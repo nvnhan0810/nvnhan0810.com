@@ -3,6 +3,7 @@
 // New implementation may not exist yet: these tests can fail until it lands.
 import { mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { ExamRequest, ExamRequestStatus } from '../domain/listening-exam'
 import Show from '@/presentation/Pages/Media/Show.vue'
 
 const mocks = vi.hoisted(() => ({ post: vi.fn() }))
@@ -33,9 +34,9 @@ const LEVEL_GROUP = '[aria-label="Chọn cấp độ"]'
 const EXAMS_PATH_SUFFIX = `/home/media/${MEDIA_ID}/exams`
 const CREATED_AT = '2026-01-01T00:00:00Z'
 
-type RequestStatus = 'queued' | 'running' | 'failed'
+type RequestStatus = ExamRequestStatus
 
-function examRequest(status: RequestStatus) {
+function examRequest(status: RequestStatus): ExamRequest {
   return { id: 1, level: 'easy', status, error: null, created_at: CREATED_AT }
 }
 
@@ -195,7 +196,7 @@ it('enables create when verified and posts to the exams endpoint', async () => {
   wrapper.unmount()
 })
 
-it.each(['queued', 'running'] as const)(
+it.each(['pending', 'running'] as const)(
   'shows a disabled "Đang tạo đề…" button while the request is %s',
   async (status) => {
     const wrapper = page({ verified: true, status })
