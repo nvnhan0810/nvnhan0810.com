@@ -680,6 +680,11 @@ a {
   overflow: hidden;
 }
 
+/* Keep the open transcript visible on short/narrow viewports. */
+.media-show-main:not(.is-transcript-collapsed) > .transcript-panel {
+  min-height: min(240px, 40dvh);
+}
+
 .transcript-panel-head {
   display: flex;
   align-items: center;
