@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Play } from 'lucide-vue-next'
 import type { TranscriptSegment } from '@/domain/transcript-sync'
 
 const props = defineProps<{
@@ -105,18 +106,25 @@ function formatTime(seconds: number): string {
     @pointerdown="stopScroll"
     @keydown="stopScroll"
   >
-    <button
+    <div
       v-for="(segment, index) in segments"
       :key="`${segment.start}-${index}`"
-      type="button"
       class="transcript-timed-line"
       :class="{ 'is-active': index === activeIndex }"
       :data-segment-index="index"
       role="listitem"
-      @click="onSegmentClick(segment)"
     >
       <span class="transcript-timed-time">{{ formatTime(segment.start) }}</span>
       <span class="transcript-timed-text">{{ segment.text }}</span>
-    </button>
+      <button
+        type="button"
+        class="transcript-timed-seek"
+        :aria-label="`Nhảy tới ${formatTime(segment.start)}`"
+        :title="`Nhảy tới ${formatTime(segment.start)}`"
+        @click="onSegmentClick(segment)"
+      >
+        <Play :size="14" aria-hidden="true" />
+      </button>
+    </div>
   </div>
 </template>
