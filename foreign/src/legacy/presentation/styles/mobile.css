@@ -785,19 +785,17 @@ a {
     background-color 300ms ease,
     color 300ms ease;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
   gap: 10px;
   align-items: start;
   width: 100%;
   margin: 0;
   padding: 8px 10px;
-  border: 0;
   border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
   line-height: 1.55;
 }
 
@@ -831,6 +829,30 @@ a {
 
 .transcript-timed-text {
   font-size: 15px;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.transcript-timed-seek {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary, #4361ee) 14%, transparent);
+  color: var(--primary, #4361ee);
+  cursor: pointer;
+}
+
+.transcript-timed-seek:hover,
+.transcript-timed-seek:focus-visible {
+  background: var(--primary, #4361ee);
+  color: #fff;
 }
 
 .transcript-textarea {
