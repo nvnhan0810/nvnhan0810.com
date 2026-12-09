@@ -9,6 +9,12 @@ const SEGMENTS = [
 ]
 const TIMES = ['0:00', '1:05', '2:10']
 
+function at<T>(items: readonly T[], index: number): T {
+  const item = items[index]
+  if (item === undefined) throw new Error(`Missing item at index ${index}`)
+  return item
+}
+
 function mountList(activeIndex = -1, segments = SEGMENTS) {
   return mount(TimedTranscriptList, { props: { segments, activeIndex } })
 }
@@ -19,8 +25,8 @@ describe('TimedTranscriptList selectable text', () => {
     expect(lines).toHaveLength(3)
     lines.forEach((line, index) => {
       expect(line.attributes('data-segment-index')).toBe(String(index))
-      expect(line.text()).toContain(SEGMENTS[index].text)
-      expect(line.text()).toContain(TIMES[index])
+      expect(line.text()).toContain(at(SEGMENTS, index).text)
+      expect(line.text()).toContain(at(TIMES, index))
     })
   })
 
@@ -41,16 +47,20 @@ describe('TimedTranscriptList selectable text', () => {
       const button = line.find('button.transcript-timed-seek')
       expect(button.exists()).toBe(true)
       expect(line.element.lastElementChild).toBe(button.element)
-      expect(button.attributes('aria-label')).toContain(TIMES[index])
+      expect(button.attributes('aria-label')).toContain(at(TIMES, index))
     })
     expect(
-      wrapper.findAll('button.transcript-timed-seek')[1].attributes('aria-label'),
+      at(wrapper.findAll('button.transcript-timed-seek'), 1).attributes(
+        'aria-label',
+      ),
     ).toBe('Nhảy tới 1:05')
   })
 
   it('emits seek once with segment.start when the button is clicked', async () => {
     const wrapper = mountList()
-    await wrapper.findAll('button.transcript-timed-seek')[1].trigger('click')
+    await at(wrapper.findAll('button.transcript-timed-seek'), 1).trigger(
+      'click',
+    )
     expect(wrapper.emitted('seek')).toEqual([[65]])
   })
 
@@ -65,7 +75,11 @@ describe('TimedTranscriptList selectable text', () => {
 
   it('marks only the active line with is-active', () => {
     const lines = mountList(1).findAll('.transcript-timed-line')
-    expect(lines.map((l) => l.classes('is-active'))).toEqual([false, true, false])
+    expect(lines.map((l) => l.classes('is-active'))).toEqual([
+      false,
+      true,
+      false,
+    ])
   })
 
   it('has no active line when activeIndex is -1', () => {
