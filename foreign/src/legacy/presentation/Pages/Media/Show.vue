@@ -3,13 +3,15 @@ import { RoutePath } from '../../../../app/router/paths'
 
 import { appPath } from '@/path'
 import { Head, Link, usePage, useForm, router } from '@/application/navigation'
-import { computed, ref, watch, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import {
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Columns2,
   LoaderCircle,
   RectangleHorizontal,
+  X,
 } from 'lucide-vue-next'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import YouTubeSyncedPlayer from '@/Components/media/YouTubeSyncedPlayer.vue'
@@ -219,6 +221,28 @@ watch(transcriptCollapsed, (value) =>
   writeFlag(TRANSCRIPT_COLLAPSED_KEY, value),
 )
 
+const EXAM_DIALOG_LABEL = 'Đề luyện nghe'
+const EXAM_DIALOG_CLOSE_LABEL = 'Đóng'
+const EXAM_OPEN_LABEL = 'Đề'
+const ESCAPE_KEY = 'Escape'
+
+const examDialogOpen = ref(false)
+
+function openExamDialog(): void {
+  examDialogOpen.value = true
+}
+
+function closeExamDialog(): void {
+  examDialogOpen.value = false
+}
+
+function onExamDialogKeydown(event: KeyboardEvent): void {
+  if (event.key === ESCAPE_KEY && examDialogOpen.value) closeExamDialog()
+}
+
+onMounted(() => document.addEventListener('keydown', onExamDialogKeydown))
+onUnmounted(() => document.removeEventListener('keydown', onExamDialogKeydown))
+
 function toggleVideoWide(): void {
   videoWide.value = !videoWide.value
 }
@@ -340,6 +364,18 @@ function onTranscriptSeek(seconds: number): void {
               >
                 Fetch captions
               </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary exam-open-btn"
+                aria-haspopup="dialog"
+                :aria-expanded="examDialogOpen"
+                :aria-label="EXAM_DIALOG_LABEL"
+                :title="EXAM_DIALOG_LABEL"
+                @click="openExamDialog"
+              >
+                <ClipboardList :size="16" aria-hidden="true" />
+                {{ EXAM_OPEN_LABEL }}
+              </button>
               <Link
                 :href="
                   appPath(
@@ -434,71 +470,95 @@ function onTranscriptSeek(seconds: number): void {
         </section>
       </div>
 
-      <section class="exam-panel" aria-label="Đề luyện nghe">
-        <h2 class="transcript-panel-title">Đề luyện nghe</h2>
-        <div class="exam-level-picker" role="group" aria-label="Chọn cấp độ">
-          <button
-            v-for="level in EXAM_LEVELS"
-            :key="level"
-            type="button"
-            class="exam-level-option"
-            :class="{ active: examForm.level === level }"
-            :aria-pressed="examForm.level === level"
-            @click="selectLevel(level)"
-          >
-            {{ EXAM_LEVEL_LABELS[level] }}
-          </button>
-        </div>
-        <button
-          type="button"
-          class="btn exam-create"
-          :disabled="!isVerified || examActive || examForm.processing"
-          @click="createExam"
+      <div
+        v-if="examDialogOpen"
+        class="exam-dialog-backdrop"
+        @click.self="closeExamDialog"
+      >
+        <section
+          class="exam-dialog"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="EXAM_DIALOG_LABEL"
         >
-          {{ examActive ? 'Đang tạo đề…' : 'Tạo đề' }}
-        </button>
-        <p v-if="!isVerified" class="muted exam-hint">
-          Cần chuẩn hóa transcript trước
-        </p>
-        <p v-else-if="examActive" class="muted exam-hint">
-          Đề sẽ được tạo trong vài phút
-        </p>
-        <p
-          v-else-if="exam_request?.status === 'failed'"
-          class="alert alert-error"
-          role="alert"
-        >
-          {{ exam_request.error || 'Tạo đề thất bại. Hãy thử lại.' }}
-        </p>
-        <p v-if="actionError" class="alert alert-error" role="alert">
-          {{ actionError }}
-        </p>
-
-        <p v-if="exams.length === 0" class="muted exam-empty">Chưa có đề nào</p>
-        <ul v-else class="exam-list">
-          <li v-for="exam in exams" :key="exam.id" class="exam-row">
-            <Link :href="examHref(exam)" class="exam-row-link">
-              <span
-                class="exam-level-badge"
-                :class="`exam-level-badge--${exam.level}`"
-                >{{ EXAM_LEVEL_LABELS[exam.level] }}</span
-              >
-              <span>{{ exam.question_count }} câu</span>
-              <span class="muted">{{ formatExamDate(exam.created_at) }}</span>
-              <span class="muted">{{ EXAM_SOURCE_LABELS[exam.source] }}</span>
-            </Link>
+          <header class="exam-dialog-head">
+            <h2 class="transcript-panel-title">{{ EXAM_DIALOG_LABEL }}</h2>
             <button
               type="button"
-              class="btn btn-sm btn-secondary"
-              :disabled="deleteForm.processing"
-              aria-label="Xóa đề"
-              @click="deleteExam(exam)"
+              class="transcript-collapse-toggle"
+              :aria-label="EXAM_DIALOG_CLOSE_LABEL"
+              :title="EXAM_DIALOG_CLOSE_LABEL"
+              @click="closeExamDialog"
             >
-              Xóa
+              <X :size="18" aria-hidden="true" />
             </button>
-          </li>
-        </ul>
-      </section>
+          </header>
+          <div class="exam-level-picker" role="group" aria-label="Chọn cấp độ">
+            <button
+              v-for="level in EXAM_LEVELS"
+              :key="level"
+              type="button"
+              class="exam-level-option"
+              :class="{ active: examForm.level === level }"
+              :aria-pressed="examForm.level === level"
+              @click="selectLevel(level)"
+            >
+              {{ EXAM_LEVEL_LABELS[level] }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn exam-create"
+            :disabled="!isVerified || examActive || examForm.processing"
+            @click="createExam"
+          >
+            {{ examActive ? 'Đang tạo đề…' : 'Tạo đề' }}
+          </button>
+          <p v-if="!isVerified" class="muted exam-hint">
+            Cần chuẩn hóa transcript trước
+          </p>
+          <p v-else-if="examActive" class="muted exam-hint">
+            Đề sẽ được tạo trong vài phút
+          </p>
+          <p
+            v-else-if="exam_request?.status === 'failed'"
+            class="alert alert-error"
+            role="alert"
+          >
+            {{ exam_request.error || 'Tạo đề thất bại. Hãy thử lại.' }}
+          </p>
+          <p v-if="actionError" class="alert alert-error" role="alert">
+            {{ actionError }}
+          </p>
+
+          <p v-if="exams.length === 0" class="muted exam-empty">
+            Chưa có đề nào
+          </p>
+          <ul v-else class="exam-list">
+            <li v-for="exam in exams" :key="exam.id" class="exam-row">
+              <Link :href="examHref(exam)" class="exam-row-link">
+                <span
+                  class="exam-level-badge"
+                  :class="`exam-level-badge--${exam.level}`"
+                  >{{ EXAM_LEVEL_LABELS[exam.level] }}</span
+                >
+                <span>{{ exam.question_count }} câu</span>
+                <span class="muted">{{ formatExamDate(exam.created_at) }}</span>
+                <span class="muted">{{ EXAM_SOURCE_LABELS[exam.source] }}</span>
+              </Link>
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                :disabled="deleteForm.processing"
+                aria-label="Xóa đề"
+                @click="deleteExam(exam)"
+              >
+                Xóa
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
     </div>
   </AppLayout>
 </template>
@@ -527,15 +587,38 @@ function onTranscriptSeek(seconds: number): void {
   background: var(--danger-bg);
   color: var(--danger-text);
 }
-.exam-panel {
+.exam-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.45);
+}
+.exam-dialog {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 16px;
+  width: min(480px, 100%);
+  max-height: 85vh;
+  overflow: auto;
   padding: 16px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
+}
+.exam-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.exam-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .exam-level-picker {
   display: flex;
