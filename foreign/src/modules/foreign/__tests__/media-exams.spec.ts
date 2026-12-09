@@ -79,7 +79,7 @@ function exam(id: number, level: ExamLevel, source: ExamSource): ExamSummary {
   }
 }
 
-function showPage(
+async function showPage(
   overrides: {
     verified?: boolean
     transcript?: string | null
@@ -109,10 +109,12 @@ function showPage(
     analysis_status: null,
     transcript_verified_at: verified ? CREATED_AT : null,
   }
-  return mount(Show, {
+  const wrapper = mount(Show, {
     props: { item, exams, exam_request: examRequest },
     global,
   })
+  await wrapper.get('[aria-haspopup="dialog"]').trigger('click')
+  return wrapper
 }
 
 function request(status: ExamRequest['status'], error: string | null = null) {
@@ -125,7 +127,7 @@ function request(status: ExamRequest['status'], error: string | null = null) {
   }
 }
 
-function button(wrapper: ReturnType<typeof showPage>, label: string) {
+function button(wrapper: Awaited<ReturnType<typeof showPage>>, label: string) {
   const found = wrapper.findAll('button').find((b) => b.text().includes(label))
   if (!found) throw new Error(`button not found: ${label}`)
   return found
@@ -147,7 +149,7 @@ afterEach(() => {
 
 // 1. Verification toggle
 it('shows unverified state and verifies the transcript', async () => {
-  const wrapper = showPage()
+  const wrapper = await showPage()
   expect(wrapper.text()).toContain('Chưa chuẩn hóa')
   await button(wrapper, 'Đánh dấu đã chuẩn hóa').trigger('click')
   await flushPromises()
@@ -158,7 +160,7 @@ it('shows unverified state and verifies the transcript', async () => {
 })
 
 it('shows verified state and unmarks with DELETE', async () => {
-  const wrapper = showPage({ verified: true })
+  const wrapper = await showPage({ verified: true })
   expect(wrapper.text()).toContain('Đã chuẩn hóa transcript')
   await button(wrapper, 'Bỏ đánh dấu').trigger('click')
   await flushPromises()
@@ -168,22 +170,22 @@ it('shows verified state and unmarks with DELETE', async () => {
   })
 })
 
-it('disables the toggle when the transcript is empty', () => {
-  const wrapper = showPage({ transcript: '' })
+it('disables the toggle when the transcript is empty', async () => {
+  const wrapper = await showPage({ transcript: '' })
   expect(
     button(wrapper, 'Đánh dấu đã chuẩn hóa').attributes('disabled'),
   ).toBeDefined()
 })
 
 // 2. "Tạo đề" button
-it('disables "Tạo đề" with a hint when not verified', () => {
-  const wrapper = showPage({ verified: false })
+it('disables "Tạo đề" with a hint when not verified', async () => {
+  const wrapper = await showPage({ verified: false })
   expect(button(wrapper, 'Tạo đề').attributes('disabled')).toBeDefined()
   expect(wrapper.text()).toContain('Cần chuẩn hóa transcript trước')
 })
 
 it('preselects the media difficulty and sends the chosen level', async () => {
-  const wrapper = showPage({ verified: true, difficulty: 'advanced' })
+  const wrapper = await showPage({ verified: true, difficulty: 'advanced' })
   expect(button(wrapper, 'Khó').attributes('aria-pressed')).toBe('true')
   await button(wrapper, 'Trung bình').trigger('click')
   expect(button(wrapper, 'Trung bình').attributes('aria-pressed')).toBe('true')
@@ -198,8 +200,8 @@ it('preselects the media difficulty and sends the chosen level', async () => {
 
 it.each(['pending', 'running'] as const)(
   'disables "Tạo đề" while the request is %s',
-  (status) => {
-    const wrapper = showPage({
+  async (status) => {
+    const wrapper = await showPage({
       verified: true,
       examRequest: request(status),
     })
@@ -208,8 +210,8 @@ it.each(['pending', 'running'] as const)(
   },
 )
 
-it('shows the failure error and keeps the button enabled', () => {
-  const wrapper = showPage({
+it('shows the failure error and keeps the button enabled', async () => {
+  const wrapper = await showPage({
     verified: true,
     examRequest: request('failed', 'boom'),
   })
@@ -220,15 +222,15 @@ it('shows the failure error and keeps the button enabled', () => {
 it('shows a 400 error message inline', async () => {
   const message = 'Exam generation already in progress'
   mocks.request.mockRejectedValue(new Error(message))
-  const wrapper = showPage({ verified: true })
+  const wrapper = await showPage({ verified: true })
   await button(wrapper, 'Tạo đề').trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain(message)
 })
 
 // 3. Exam list
-it('renders exam rows with badges, counts, sources and links', () => {
-  const wrapper = showPage({
+it('renders exam rows with badges, counts, sources and links', async () => {
+  const wrapper = await showPage({
     verified: true,
     exams: [exam(9, 'easy', 'cron'), exam(10, 'hard', 'manual')],
   })
@@ -246,8 +248,10 @@ it('renders exam rows with badges, counts, sources and links', () => {
   expect(second.get('a').attributes('href')).toBe(`/media/${MEDIA_ID}/exams/10`)
 })
 
-it('shows the empty state when there are no exams', () => {
-  expect(showPage({ verified: true }).text()).toContain('Chưa có đề nào')
+it('shows the empty state when there are no exams', async () => {
+  expect((await showPage({ verified: true })).text()).toContain(
+    'Chưa có đề nào',
+  )
 })
 
 it('deletes an exam after confirm', async () => {
@@ -255,7 +259,10 @@ it('deletes an exam after confirm', async () => {
     'confirm',
     vi.fn(() => true),
   )
-  const wrapper = showPage({ verified: true, exams: [exam(9, 'easy', 'cron')] })
+  const wrapper = await showPage({
+    verified: true,
+    exams: [exam(9, 'easy', 'cron')],
+  })
   await wrapper.get('button[aria-label="Xóa đề"]').trigger('click')
   await flushPromises()
   expect(actions()).toHaveLength(1)
@@ -270,7 +277,10 @@ it('sends nothing when the delete confirm is cancelled', async () => {
     'confirm',
     vi.fn(() => false),
   )
-  const wrapper = showPage({ verified: true, exams: [exam(9, 'easy', 'cron')] })
+  const wrapper = await showPage({
+    verified: true,
+    exams: [exam(9, 'easy', 'cron')],
+  })
   await wrapper.get('button[aria-label="Xóa đề"]').trigger('click')
   await flushPromises()
   expect(actions()).toHaveLength(0)

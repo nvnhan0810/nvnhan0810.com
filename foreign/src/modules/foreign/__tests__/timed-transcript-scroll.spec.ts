@@ -45,7 +45,7 @@ it('centers the active paragraph and clamps scrolling at both ends', async () =>
       top: 50,
     } as DOMRect)
     const positions = [-50, 250, 500]
-    wrapper.findAll('button').forEach((button, index) => {
+    wrapper.findAll('.transcript-timed-line').forEach((button, index) => {
       vi.spyOn(button.element, 'getBoundingClientRect').mockReturnValue({
         top: positions[index],
         height: 40,
