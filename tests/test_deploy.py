@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'deploy.sh'
-APPS = ['portfolio', 'identity', 'foreign', 'wallets', 'todos', 'tools']
+APPS = ['portfolio', 'identity', 'foreign', 'wallets', 'todos', 'tools', 'blog']
 
 
 class DeployTest(unittest.TestCase):
