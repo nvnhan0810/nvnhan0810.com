@@ -7,6 +7,8 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use app_config::ConfigSource;
@@ -27,10 +29,23 @@ const BODY_LIMIT: usize = 1 << 20;
 /// TMPDIR is process-global, so tests that touch it must not run concurrently.
 static ENV_LOCK: Mutex<()> = Mutex::const_new(());
 
+/// Process-wide temp root; lives until the test process exits so TMPDIR never dangles.
+static TMP_BASE: OnceLock<tempfile::TempDir> = OnceLock::new();
+static TEST_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// A fresh per-test directory under the stable root. Tests hold `ENV_LOCK`, so pointing
+/// TMPDIR at it is race-free; the directory is never deleted while other tests run.
+fn fresh_tmp_dir() -> PathBuf {
+    let base = TMP_BASE.get_or_init(|| tempfile::tempdir().unwrap());
+    let dir = base.path().join(format!("t{}", TEST_SEQ.fetch_add(1, Ordering::SeqCst)));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
 struct Harness {
     app: Router,
     argv_log: PathBuf,
-    tmp_root: tempfile::TempDir,
+    tmp_root: PathBuf,
     _bin_dir: tempfile::TempDir,
 }
 
@@ -87,11 +102,11 @@ impl Default for Opts<'_> {
 
 fn harness(opts: Opts) -> Harness {
     let bin_dir = tempfile::tempdir().unwrap();
-    let tmp_root = tempfile::tempdir().unwrap();
+    let tmp_root = fresh_tmp_dir();
     let argv_log = bin_dir.path().join("argv.log");
     let ytdlp = write_script(bin_dir.path(), "yt-dlp", &ytdlp_script(&argv_log, opts.ytdlp_extra));
     let ffmpeg = write_script(bin_dir.path(), "ffmpeg", FFMPEG_SCRIPT);
-    std::env::set_var("TMPDIR", tmp_root.path());
+    std::env::set_var("TMPDIR", &tmp_root);
     let mut values = vec![
         (
             "MEDIA_TOOLS_YTDLP_BIN".to_owned(),
@@ -134,7 +149,7 @@ fn export_body(url: &str, format: &str, start: u64, end: u64) -> Value {
 }
 
 fn tmp_is_empty(h: &Harness) -> bool {
-    std::fs::read_dir(h.tmp_root.path()).unwrap().next().is_none()
+    std::fs::read_dir(&h.tmp_root).unwrap().next().is_none()
 }
 
 // ---------- /info ----------
