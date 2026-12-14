@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isRef, type Ref } from 'vue'
-import { useMediaCutter } from '../useMediaCutter'
+import { Phase, useMediaCutter } from '../useMediaCutter'
 import { describeError, OutputFormat } from '../../media/domain/media'
 import {
   FACEBOOK_INFO,
@@ -12,15 +11,11 @@ import {
   stubDownloadApis,
 } from './fakeGateway'
 
-// Unwraps refs/computed so assertions don't depend on how state is exposed.
-function val<T>(x: T | Ref<T>): T {
-  return isRef(x) ? x.value : x
+// Sets the URL the way the form does, then loads it.
+async function loadUrl(c: ReturnType<typeof useMediaCutter>, url: string) {
+  c.url.value = url
+  await c.load()
 }
-// The composable's return shape is not specified in detail; read through a loose view.
-type Loose = Record<string, unknown>
-const get = (c: unknown, key: string): unknown => val((c as Loose)[key])
-const call = (c: unknown, key: string, ...args: unknown[]) =>
-  ((c as Loose)[key] as (...a: unknown[]) => unknown)(...args)
 
 describe('useMediaCutter', () => {
   let apis: ReturnType<typeof stubDownloadApis>
@@ -31,59 +26,77 @@ describe('useMediaCutter', () => {
 
   it('starts idle with no info', () => {
     const c = useMediaCutter(makeGateway())
-    expect(get(c, 'status')).toBe('idle')
-    expect(get(c, 'info')).toBeNull()
+    expect(c.phase.value).toBe(Phase.Idle)
+    expect(c.info.value).toBeNull()
+    expect(c.exporting.value).toBe(false)
+    expect(c.loading.value).toBe(false)
   })
 
   it('load success sets info, default range and audio format', async () => {
     const gw = makeGateway(YOUTUBE_INFO)
     const c = useMediaCutter(gw)
-    await call(c, 'load', YOUTUBE_URL)
+    await loadUrl(c, YOUTUBE_URL)
     expect(gw.fetchInfo).toHaveBeenCalledWith(YOUTUBE_URL)
-    expect(get(c, 'info')).toEqual(YOUTUBE_INFO)
-    expect(get(c, 'range')).toEqual({ startMs: 0, endMs: 215_000 })
-    expect(get(c, 'format')).toBe(OutputFormat.Audio)
+    expect(c.info.value).toEqual(YOUTUBE_INFO)
+    expect(c.range.value).toEqual({ startMs: 0, endMs: 215_000 })
+    expect(c.format.value).toBe(OutputFormat.Audio)
+    expect(c.canExport.value).toBe(true)
   })
 
   it('caps default range at 10 minutes for long media', async () => {
     const c = useMediaCutter(makeGateway(LONG_INFO))
-    await call(c, 'load', YOUTUBE_URL)
-    expect(get(c, 'range')).toEqual({ startMs: 0, endMs: 600_000 })
+    await loadUrl(c, YOUTUBE_URL)
+    expect(c.range.value).toEqual({ startMs: 0, endMs: 600_000 })
   })
 
   it('load error shows Vietnamese message and no info', async () => {
     const gw = makeGateway()
     gw.fetchInfo.mockResolvedValue({ ok: false, error: 'unsupported_host' })
     const c = useMediaCutter(gw)
-    await call(c, 'load', 'https://example.com/x')
-    expect(get(c, 'info')).toBeNull()
-    expect(get(c, 'error')).toBe(describeError('unsupported_host'))
+    await loadUrl(c, 'https://example.com/x')
+    expect(c.info.value).toBeNull()
+    expect(c.errorMessage.value).toBe(describeError('unsupported_host'))
   })
 
-  it('valid start/end strings update the range', async () => {
+  it('valid start/end text updates the range', async () => {
     const c = useMediaCutter(makeGateway())
-    await call(c, 'load', YOUTUBE_URL)
-    call(c, 'setStart', '0:10')
-    call(c, 'setEnd', '1:30.500')
-    expect(get(c, 'range')).toEqual({ startMs: 10_000, endMs: 90_500 })
+    await loadUrl(c, YOUTUBE_URL)
+    c.startText.value = '0:10'
+    c.commitText('start')
+    c.endText.value = '1:30.500'
+    c.commitText('end')
+    expect(c.range.value).toEqual({ startMs: 10_000, endMs: 90_500 })
+    expect(c.startError.value).toBeFalsy()
+    expect(c.endError.value).toBeFalsy()
   })
 
-  it('invalid time string reports an error and keeps the range', async () => {
+  it('invalid time text reports an error at the field and keeps the range', async () => {
     const c = useMediaCutter(makeGateway())
-    await call(c, 'load', YOUTUBE_URL)
-    const before = { ...(get(c, 'range') as object) }
-    call(c, 'setStart', 'abc')
-    expect(get(c, 'range')).toEqual(before)
-    expect(get(c, 'startError') ?? get(c, 'rangeError')).toBeTruthy()
+    await loadUrl(c, YOUTUBE_URL)
+    const before = { ...c.range.value }
+    c.startText.value = 'abc'
+    c.commitText('start')
+    expect(c.range.value).toEqual(before)
+    expect(c.startError.value).toBeTruthy()
   })
 
-  it('download exports once with exact url/format/range then resets and revokes', async () => {
+  it('moveTo moves a handle within the range', async () => {
+    const c = useMediaCutter(makeGateway())
+    await loadUrl(c, YOUTUBE_URL)
+    c.moveTo('start', 20_000)
+    expect(c.range.value.startMs).toBe(20_000)
+    expect(c.range.value.endMs).toBe(215_000)
+  })
+
+  it('exportAndDownload exports once with exact url/format/range then resets and revokes', async () => {
     const gw = makeGateway()
     const c = useMediaCutter(gw)
-    await call(c, 'load', YOUTUBE_URL)
-    call(c, 'setStart', '5')
-    call(c, 'setEnd', '65')
-    await call(c, 'download')
+    await loadUrl(c, YOUTUBE_URL)
+    c.startText.value = '5'
+    c.commitText('start')
+    c.endText.value = '65'
+    c.commitText('end')
+    await c.exportAndDownload()
     expect(gw.exportClip).toHaveBeenCalledTimes(1)
     expect(gw.exportClip).toHaveBeenCalledWith({
       url: YOUTUBE_URL,
@@ -93,10 +106,10 @@ describe('useMediaCutter', () => {
     expect(apis.createObjectURL).toHaveBeenCalledTimes(1)
     expect(apis.click).toHaveBeenCalledTimes(1)
     expect(apis.revokeObjectURL).toHaveBeenCalledWith('blob:fake-1')
-    expect(get(c, 'status')).toBe('idle')
-    expect(get(c, 'info')).toBeNull()
-    expect(get(c, 'url')).toBe('')
-    expect(get(c, 'blob') ?? null).toBeNull()
+    expect(c.phase.value).toBe(Phase.Idle)
+    expect(c.info.value).toBeNull()
+    expect(c.url.value).toBe('')
+    expect(c.exporting.value).toBe(false)
   })
 
   it('is exporting during download and ignores a second call', async () => {
@@ -110,36 +123,39 @@ describe('useMediaCutter', () => {
         }),
     )
     const c = useMediaCutter(gw)
-    await call(c, 'load', YOUTUBE_URL)
-    const first = call(c, 'download') as Promise<void>
+    await loadUrl(c, YOUTUBE_URL)
+    const first = c.exportAndDownload()
     await Promise.resolve()
-    expect(get(c, 'status')).toBe('exporting')
-    await call(c, 'download')
+    expect(c.exporting.value).toBe(true)
+    await c.exportAndDownload()
     expect(gw.exportClip).toHaveBeenCalledTimes(1)
     release()
     await first
-    expect(get(c, 'status')).toBe('idle')
+    expect(c.exporting.value).toBe(false)
+    expect(c.phase.value).toBe(Phase.Idle)
   })
 
   it('export error keeps info and range and shows a message', async () => {
     const gw = makeGateway(FACEBOOK_INFO)
     gw.exportClip.mockResolvedValue({ ok: false, error: 'timeout' })
     const c = useMediaCutter(gw)
-    await call(c, 'load', 'https://www.facebook.com/reel/1')
-    call(c, 'setEnd', '30')
-    await call(c, 'download')
-    expect(get(c, 'info')).toEqual(FACEBOOK_INFO)
-    expect(get(c, 'range')).toEqual({ startMs: 0, endMs: 30_000 })
-    expect(get(c, 'error')).toBe(describeError('timeout'))
+    await loadUrl(c, 'https://www.facebook.com/reel/1')
+    c.endText.value = '30'
+    c.commitText('end')
+    await c.exportAndDownload()
+    expect(c.info.value).toEqual(FACEBOOK_INFO)
+    expect(c.range.value).toEqual({ startMs: 0, endMs: 30_000 })
+    expect(c.errorMessage.value).toBe(describeError('timeout'))
+    expect(c.exporting.value).toBe(false)
     expect(apis.click).not.toHaveBeenCalled()
   })
 
   it('reset clears all state', async () => {
     const c = useMediaCutter(makeGateway())
-    await call(c, 'load', YOUTUBE_URL)
-    call(c, 'reset')
-    expect(get(c, 'status')).toBe('idle')
-    expect(get(c, 'info')).toBeNull()
-    expect(get(c, 'url')).toBe('')
+    await loadUrl(c, YOUTUBE_URL)
+    c.reset()
+    expect(c.phase.value).toBe(Phase.Idle)
+    expect(c.info.value).toBeNull()
+    expect(c.url.value).toBe('')
   })
 })
