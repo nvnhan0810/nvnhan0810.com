@@ -2043,9 +2043,14 @@ dependencies = [
 name = "media-tools-module"
 version = "0.1.0"
 dependencies = [
+ "app-config",
+ "axum",
  "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "url",
 ]
 

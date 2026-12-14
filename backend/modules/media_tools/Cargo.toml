@@ -14,3 +14,8 @@ url = "2"
 
 [dev-dependencies]
 tokio.workspace = true
+app-config = { path = "../../crates/app-config" }
+axum.workspace = true
+serde_json.workspace = true
+tower = { version = "0.5", features = ["util"] }
+tempfile = "3"
