@@ -3,12 +3,28 @@
 //! Assumed schema: table `blog_posts(id, visibility, status, ...)`; a public post must have a
 //! non-NULL `status`. Migration files: `20261214000001_blog_posts.{up,down}.sql`.
 use sqlx::{Executor, PgPool, postgres::PgPoolOptions};
+use std::path::Path;
 use uuid::Uuid;
 
 const DB_ENV: &str = "BLOG_TEST_DATABASE_URL";
 const UP: &str = include_str!("../migrations/20261214000001_blog_posts.up.sql");
 const DOWN: &str = include_str!("../migrations/20261214000001_blog_posts.down.sql");
 const TABLE: &str = "blog_posts";
+
+/// Identity tables must exist first: `blog_posts.user_id` references `identity_users(id)`.
+fn identity_migrations() -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../identity/migrations");
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with(".up.sql"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect()
+}
 
 struct Db {
     admin: PgPool,
@@ -45,6 +61,11 @@ async fn connect() -> Db {
         .connect(&url)
         .await
         .unwrap();
+    for sql in identity_migrations() {
+        pool.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(sql)))
+            .await
+            .unwrap();
+    }
     Db {
         admin,
         pool,
@@ -62,6 +83,20 @@ impl Db {
             )))
             .await
             .unwrap();
+    }
+
+    async fn insert_user(&self) -> Uuid {
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO identity_users(id,google_subject,email,name) VALUES($1,$2,$3,'u')",
+        )
+        .bind(id)
+        .bind(id.to_string())
+        .bind(format!("{id}@example.com"))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
     }
 
     async fn table_exists(&self) -> bool {
@@ -82,6 +117,13 @@ async fn up_then_down_runs_cleanly() {
     assert!(db.table_exists().await);
     db.pool.execute(sqlx::raw_sql(DOWN)).await.unwrap();
     assert!(!db.table_exists().await);
+    // Down drops only the blog table; identity tables stay.
+    let identity_left: bool =
+        sqlx::query_scalar("SELECT to_regclass('identity_users') IS NOT NULL")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert!(identity_left);
     // The migration can be re-applied after rollback.
     db.pool.execute(sqlx::raw_sql(UP)).await.unwrap();
     assert!(db.table_exists().await);
@@ -93,11 +135,13 @@ async fn up_then_down_runs_cleanly() {
 async fn constraints_reject_public_post_with_null_status() {
     let db = connect().await;
     db.pool.execute(sqlx::raw_sql(UP)).await.unwrap();
+    let user = db.insert_user().await;
     let insert = |visibility: &'static str, status: Option<&'static str>| {
         let pool = db.pool.clone();
         async move {
-            sqlx::query("INSERT INTO blog_posts(id, title, body, visibility, status) VALUES($1, 't', 'b', $2, $3)")
+            sqlx::query("INSERT INTO blog_posts(id, user_id, title, body, visibility, status, created_at, updated_at) VALUES($1, $2, 't', 'b', $3, $4, now(), now())")
                 .bind(Uuid::new_v4())
+                .bind(user)
                 .bind(visibility)
                 .bind(status)
                 .execute(&pool)
