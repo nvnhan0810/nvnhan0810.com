@@ -2,7 +2,7 @@ import { shallowReactive } from "vue";
 import { ErrorCode, HttpStatus } from "../domain/constants";
 import type { Tokens, UserProfile } from "../domain/models";
 import type { AuthPort } from "./ports";
-import { ApiError, fetchJson } from "../infrastructure/transport";
+import { ApiError, fetchJson, globalFetch } from "../infrastructure/transport";
 import { authorizationUrl, consumeTransaction } from "./oauth";
 const REFRESH_FAILURE_STATUSES: number[] = [400, 401, 403];
 const EXPIRY_LEEWAY_MS = 30000;
@@ -31,7 +31,7 @@ export class BlogSession implements AuthPort {
   }
   constructor(
     readonly settings: BlogSettings,
-    private readonly transport: typeof fetch = fetch,
+    private readonly transport: typeof fetch = globalFetch,
   ) {}
   async login(): Promise<void> {
     this.state.busy = true;

@@ -25,10 +25,13 @@ function fieldErrors(data: unknown): Record<string, string> {
   return out;
 }
 
+/** Resolves the global `fetch` per call so a replaced global is honoured. */
+export const globalFetch: typeof fetch = (input, init) => fetch(input, init);
+
 export async function fetchJson<T>(
   url: string,
   init: RequestInit = {},
-  transport: typeof fetch = fetch,
+  transport: typeof fetch = globalFetch,
 ): Promise<T> {
   let response: Response;
   try {

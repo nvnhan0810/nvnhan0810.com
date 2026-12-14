@@ -11,7 +11,7 @@ import type {
   AuthPort,
   PublicBlogPort,
 } from "../application/ports";
-import { ApiError, fetchJson } from "./transport";
+import { ApiError, fetchJson, globalFetch } from "./transport";
 
 const API_PREFIX = "/blog/v1";
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -23,7 +23,7 @@ interface Items<T> {
 export class HttpPublicBlog implements PublicBlogPort {
   constructor(
     private readonly baseUrl: string,
-    private readonly transport: typeof fetch = fetch,
+    private readonly transport: typeof fetch = globalFetch,
   ) {}
   private url(path: string): string {
     return `${this.baseUrl}${API_PREFIX}${path}`;
@@ -57,7 +57,7 @@ export class HttpAdminBlog implements AdminBlogPort {
   constructor(
     private readonly baseUrl: string,
     private readonly auth: AuthPort,
-    private readonly transport: typeof fetch = fetch,
+    private readonly transport: typeof fetch = globalFetch,
   ) {}
   private url(path: string): string {
     return `${this.baseUrl}${API_PREFIX}/admin/posts${path}`;
