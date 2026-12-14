@@ -13,16 +13,17 @@ import {
 } from './fakeGateway'
 
 function mountPage(gw: FakeGateway): VueWrapper {
-  return mount(MediaPage, { props: { gateway: gw }, global: { provide: { gateway: gw } } })
+  return mount(MediaPage, { attachTo: document.body, props: { gateway: gw }, global: { provide: { gateway: gw } } })
 }
-const textInputs = (w: VueWrapper) =>
-  w.findAll('input').filter((i) => !['radio', 'checkbox'].includes(i.attributes('type') ?? ''))
+const SEL_URL = '#media-url'
+const SEL_START = '#clip-start'
+const SEL_END = '#clip-end'
 const buttonByText = (w: VueWrapper, text: string) =>
   w.findAll('button').find((b) => b.text().includes(text))
 
 async function load(w: VueWrapper, url: string) {
-  await textInputs(w)[0]!.setValue(url)
-  await buttonByText(w, 'Tải thông tin')!.trigger('click')
+  await w.find(SEL_URL).setValue(url)
+  await w.find('form').trigger('submit')
   await flushPromises()
 }
 
@@ -30,7 +31,10 @@ describe('MediaPage', () => {
   beforeEach(() => {
     stubDownloadApis()
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
 
   it('shows title, formatted duration and Audio/Video choices after loading', async () => {
     const w = mountPage(makeGateway(YOUTUBE_INFO))
@@ -59,11 +63,12 @@ describe('MediaPage', () => {
     expect(src()).toContain('/embed/abc123XYZ_0')
     expect(src()).toMatch(/start=0\b/)
     expect(src()).toMatch(/end=215\b/)
-    const [, start, end] = textInputs(w)
-    await start!.setValue('0:10')
-    await start!.trigger('change')
-    await end!.setValue('1:30.900')
-    await end!.trigger('change')
+    const start = w.find(SEL_START)
+    const end = w.find(SEL_END)
+    await start.setValue('0:10')
+    await start.trigger('change')
+    await end.setValue('1:30.900')
+    await end.trigger('change')
     expect(src()).toMatch(/start=10\b/)
     expect(src()).toMatch(/end=90\b/)
   })
@@ -78,7 +83,7 @@ describe('MediaPage', () => {
   it('warns and disables download when end exceeds duration', async () => {
     const w = mountPage(makeGateway(FACEBOOK_INFO))
     await load(w, FACEBOOK_URL)
-    const end = textInputs(w)[2]!
+    const end = w.find(SEL_END)
     await end.setValue('5:00')
     await end.trigger('change')
     expect(buttonByText(w, 'Cắt & tải xuống')!.attributes('disabled')).toBeDefined()
@@ -89,7 +94,7 @@ describe('MediaPage', () => {
     const gw = makeGateway({ ...YOUTUBE_INFO, durationMs: 1_800_000 })
     const w = mountPage(gw)
     await load(w, YOUTUBE_URL)
-    const end = textInputs(w)[2]!
+    const end = w.find(SEL_END)
     await end.setValue('11:00')
     await end.trigger('change')
     expect(buttonByText(w, 'Cắt & tải xuống')!.attributes('disabled')).toBeDefined()
@@ -103,7 +108,7 @@ describe('MediaPage', () => {
     await buttonByText(w, 'Cắt & tải xuống')!.trigger('click')
     await flushPromises()
     expect(gw.exportClip).toHaveBeenCalledTimes(1)
-    expect((textInputs(w)[0]!.element as HTMLInputElement).value).toBe('')
+    expect((w.find(SEL_URL).element as HTMLInputElement).value).toBe('')
     expect(w.text()).not.toContain(YOUTUBE_INFO.title)
   })
 })
