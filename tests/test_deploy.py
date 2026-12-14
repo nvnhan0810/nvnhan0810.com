@@ -21,8 +21,12 @@ class DeployTest(unittest.TestCase):
         self.tools = self.root / 'tools'
         self.tools.mkdir()
         self.log = self.root / 'calls'
+        # deploy.sh prepends ~/.local/bin and fnm's Node to PATH, which would shadow the fake
+        # npm/cargo/supervisorctl. Use an isolated HOME and a PATH without fnm so the fakes win.
         self.env = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
-                        PATH=f'{self.tools}:{os.environ["PATH"]}', DEPLOY_TEST_LOG=str(self.log))
+                        HOME=str(self.root / 'home'), FNM_DIR=str(self.root / 'no-fnm'),
+                        CARGO_HOME=str(self.root / 'no-cargo'),
+                        PATH=f'{self.tools}:/usr/bin:/bin', DEPLOY_TEST_LOG=str(self.log))
         self.git('init', '--bare', '--initial-branch=main', str(self.origin))
         self.git('init', '--initial-branch=main', str(self.author))
         self.git('config', 'user.name', 'Deploy Test', cwd=self.author)
@@ -40,7 +44,7 @@ class DeployTest(unittest.TestCase):
         self.git('remote', 'add', 'origin', str(self.origin), cwd=self.author)
         self.git('push', '-u', 'origin', 'main', cwd=self.author)
         self.git('clone', str(self.origin), str(self.checkout))
-        for command in ['cargo', 'npm', 'supervisorctl']:
+        for command in ['cargo', 'node', 'npm', 'supervisorctl']:
             tool = self.tools / command
             tool.write_text('''#!/usr/bin/env bash
 printf '%s|%s|%s\\n' "${PWD##*/}" "${0##*/}" "$*" >> "$DEPLOY_TEST_LOG"
@@ -125,6 +129,28 @@ fi
             'todos|npm|i --include=dev --no-save', 'todos|npm|run build',
             'tools|npm|i --include=dev --no-save', 'tools|npm|run build',
         ])
+
+    def test_blog_change_builds_only_blog_without_restarting_services(self):
+        self.change('blog/src/new.ts')
+        self.deploy()
+        self.assertEqual(self.calls(), [
+            'blog|npm|i --include=dev --no-save', 'blog|npm|run build',
+        ])
+
+    def test_blog_dry_run_prints_blog_build_without_running_it(self):
+        before = self.git('rev-parse', 'HEAD', cwd=self.checkout)
+        self.change('blog/src/new.ts')
+        result = self.deploy('--dry-run')
+        self.assertEqual(before, self.git('rev-parse', 'HEAD', cwd=self.checkout))
+        self.assertEqual(self.calls(), [])
+        self.assertIn('Install dependencies and build blog', result.stdout)
+        self.assertIn('Working directory: blog', result.stdout)
+        self.assertIn('npm run build', result.stdout)
+
+    def test_forced_all_includes_blog(self):
+        self.deploy('--all')
+        self.assertIn('blog|npm|run build', self.calls())
+        self.assertIn('blog|npm|i --include=dev --no-save', self.calls())
 
     def test_dry_run_does_not_pull_build_restart_or_record_success(self):
         before = self.git('rev-parse', 'HEAD', cwd=self.checkout)
