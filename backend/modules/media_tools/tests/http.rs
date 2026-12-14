@@ -1,8 +1,8 @@
 //! HTTP integration tests for the media-tools router.
 //!
 //! Assumed API of the implementation (from the brief):
-//! `media_tools::{routes, MediaToolsConfig}`, `MediaToolsConfig::from_source(&ConfigSource)`
-//! and `routes(config) -> axum::Router`. Fake yt-dlp / ffmpeg shell scripts are used,
+//! `media_tools::{routes, MediaToolsConfig, MediaToolsState}`, `MediaToolsConfig::from_source(&ConfigSource)`
+//! and `routes(MediaToolsState::new(&config)) -> axum::Router`. Fake yt-dlp / ffmpeg shell scripts are used,
 //! no network or real binaries are needed.
 
 use std::os::unix::fs::PermissionsExt;
@@ -13,7 +13,7 @@ use app_config::ConfigSource;
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Method, Request, Response, StatusCode};
 use axum::Router;
-use media_tools::{routes, MediaToolsConfig};
+use media_tools::{routes, MediaToolsConfig, MediaToolsState};
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use tower::ServiceExt;
@@ -102,7 +102,7 @@ fn harness(opts: Opts) -> Harness {
     values.extend(opts.env.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())));
     let config = MediaToolsConfig::from_source(&ConfigSource::from_values(values)).unwrap();
     Harness {
-        app: Router::new().nest("/media-tools", routes(config)),
+        app: Router::new().nest("/media-tools", routes(MediaToolsState::new(&config))),
         argv_log,
         tmp_root,
         _bin_dir: bin_dir,
