@@ -224,6 +224,7 @@ dependencies = [
  "foreign",
  "governor",
  "identity",
+ "media-tools-module",
  "ordering",
  "serde",
  "serde_json",
@@ -2037,6 +2038,25 @@ checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "media-tools-module"
+version = "0.1.0"
+dependencies = [
+ "app-config",
+ "axum",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]
