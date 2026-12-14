@@ -28,6 +28,7 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 app-config = { path = "../../crates/app-config" }
 url = "2"
 sqlx.workspace = true
+media-tools = { package = "media-tools-module", path = "../../modules/media_tools" }
 agent = { package = "agent-module", path = "../../modules/agent" }
 
 [[bin]]
