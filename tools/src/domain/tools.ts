@@ -14,4 +14,12 @@ export const agent: Tool = {
   platforms: ['Linux x86_64', 'WSL Intel', 'macOS dòng M'],
 }
 
-export const tools: readonly Tool[] = [agent]
+export const media: Tool = {
+  slug: 'media',
+  name: 'Media Cutter',
+  category: 'Media / Web',
+  description: 'Dán liên kết YouTube hoặc Facebook, chọn đoạn cần lấy, nghe thử rồi tải về dạng mp3 hoặc mp4. Không lưu trữ gì sau khi xử lý.',
+  platforms: ['YouTube', 'Facebook', 'MP3', 'MP4'],
+}
+
+export const tools: readonly Tool[] = [agent, media]
