@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { OutputFormat } from '../media/domain/media'
 import { formatTimestamp } from '../media/domain/time'
+import type { MediaGateway } from '../media/application/MediaGateway'
+import { createHttpMediaGateway, MEDIA_API_BASE } from '../media/infrastructure/httpMediaGateway'
 import ClipRangeEditor from './components/ClipRangeEditor.vue'
 import MediaPreview from './components/MediaPreview.vue'
 import SiteLayout from './components/SiteLayout.vue'
 import { useMediaCutter } from './useMediaCutter'
 
-const cutter = useMediaCutter()
+const props = withDefaults(defineProps<{ gateway?: MediaGateway }>(), {
+  gateway: () => createHttpMediaGateway(MEDIA_API_BASE),
+})
+const cutter = useMediaCutter(props.gateway)
 const { url, info, format, range, startText, endText, startError, endError, errorMessage, previewUrl, durationMs, clipLengthMs, rangeMessage, canExport, loading, exporting, previewing } = cutter
 const FORMAT_OPTIONS = [
   { value: OutputFormat.Audio, label: 'Audio (mp3)' },
