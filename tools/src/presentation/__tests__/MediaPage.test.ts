@@ -13,13 +13,24 @@ import {
 } from './fakeGateway'
 
 function mountPage(gw: FakeGateway): VueWrapper {
-  return mount(MediaPage, { attachTo: document.body, props: { gateway: gw }, global: { provide: { gateway: gw } } })
+  return mount(MediaPage, {
+    attachTo: document.body,
+    props: { gateway: gw },
+    global: { provide: { gateway: gw } },
+  })
 }
 const SEL_URL = '#media-url'
 const SEL_START = '#clip-start'
 const SEL_END = '#clip-end'
-const buttonByText = (w: VueWrapper, text: string) =>
-  w.findAll('button').find((b) => b.text().includes(text))
+const buttonByText = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text().includes(text))
+// Alerts are always rendered (possibly empty), so keep only the ones with text.
+const visibleAlerts = (w: VueWrapper): string[] =>
+  w
+    .findAll('[role="alert"]')
+    .map((el) => el.text())
+    .filter((text) => text !== '')
+const RANGE_INVALID_MESSAGE = 'Khoảng thời gian cắt không hợp lệ.'
+const RANGE_TOO_LONG_MESSAGE = 'Đoạn cắt quá dài. Tối đa 10 phút.'
 
 async function load(w: VueWrapper, url: string) {
   await w.find(SEL_URL).setValue(url)
@@ -86,8 +97,8 @@ describe('MediaPage', () => {
     const end = w.find(SEL_END)
     await end.setValue('5:00')
     await end.trigger('change')
-    expect(buttonByText(w, 'Cắt & tải xuống')!.attributes('disabled')).toBeDefined()
-    expect(w.find('[role="alert"], .warning, .error').exists()).toBe(true)
+    expect((buttonByText(w, 'Cắt & tải xuống')!.element as HTMLButtonElement).disabled).toBe(true)
+    expect(visibleAlerts(w)).toContain(RANGE_INVALID_MESSAGE)
   })
 
   it('warns and disables download when clip exceeds 10 minutes', async () => {
@@ -97,8 +108,8 @@ describe('MediaPage', () => {
     const end = w.find(SEL_END)
     await end.setValue('11:00')
     await end.trigger('change')
-    expect(buttonByText(w, 'Cắt & tải xuống')!.attributes('disabled')).toBeDefined()
-    expect(w.find('[role="alert"], .warning, .error').exists()).toBe(true)
+    expect((buttonByText(w, 'Cắt & tải xuống')!.element as HTMLButtonElement).disabled).toBe(true)
+    expect(visibleAlerts(w)).toContain(RANGE_TOO_LONG_MESSAGE)
   })
 
   it('returns to an empty link form after download completes', async () => {
