@@ -1,19 +1,30 @@
-// Assumed API (src/domain/post.ts):
-//   validatePost({title, short_description, body, tags: string[]}) -> Partial<Record<field, string>> ({} when valid)
-//   normalizeTags(tags: string[]) -> string[]  (trim, lowercase, de-duplicate, drop empties)
+// Targets src/domain/post.ts:
+//   validatePost(input: PostInput) -> field -> message ({} when valid); PostInput includes `visibility`.
+//   normalizeTags(raw: string) -> string[]  (comma-separated text: trim, lowercase, de-duplicate, drop empties)
+// Valid tags match /^[a-z0-9-]+$/ (same rule as the backend, modules/blog/src/domain/mod.rs).
 import { describe, expect, it } from "vitest";
 import { normalizeTags, validatePost } from "../../domain/post";
+
+const MAX_TITLE = 200;
+const MAX_TAGS = 20;
 
 const valid = {
   title: "Hello",
   short_description: "Short",
   body: "Body",
   tags: ["vue"],
+  visibility: "public" as const,
 };
+
+const tagList = (n: number): string[] =>
+  Array.from({ length: n }, (_, i) => `tag${i}`);
 
 describe("validatePost", () => {
   it("accepts a valid post", () => {
     expect(validatePost(valid)).toEqual({});
+  });
+  it("accepts a private post", () => {
+    expect(validatePost({ ...valid, visibility: "private" })).toEqual({});
   });
   it("rejects an empty or whitespace title", () => {
     expect(validatePost({ ...valid, title: "" })).toHaveProperty("title");
@@ -21,30 +32,31 @@ describe("validatePost", () => {
   });
   it("allows a 200-char title and rejects 201", () => {
     expect(
-      validatePost({ ...valid, title: "a".repeat(200) }),
+      validatePost({ ...valid, title: "a".repeat(MAX_TITLE) }),
     ).not.toHaveProperty("title");
-    expect(validatePost({ ...valid, title: "a".repeat(201) })).toHaveProperty(
-      "title",
-    );
+    expect(
+      validatePost({ ...valid, title: "a".repeat(MAX_TITLE + 1) }),
+    ).toHaveProperty("title");
   });
   it("rejects an empty body", () => {
     expect(validatePost({ ...valid, body: "" })).toHaveProperty("body");
     expect(validatePost({ ...valid, body: "  \n " })).toHaveProperty("body");
   });
   it("allows 20 tags and rejects 21", () => {
-    const tags = (n: number) => Array.from({ length: n }, (_, i) => `tag${i}`);
-    expect(validatePost({ ...valid, tags: tags(20) })).not.toHaveProperty(
-      "tags",
-    );
-    expect(validatePost({ ...valid, tags: tags(21) })).toHaveProperty("tags");
+    expect(
+      validatePost({ ...valid, tags: tagList(MAX_TAGS) }),
+    ).not.toHaveProperty("tags");
+    expect(
+      validatePost({ ...valid, tags: tagList(MAX_TAGS + 1) }),
+    ).toHaveProperty("tags");
   });
-  it.each(["bad tag!", "a/b", "x$", "<b>"])(
-    "rejects tag with invalid characters: %s",
+  it.each(["bad tag!", "a/b", "x$", "<b>", "node_js", "Vue"])(
+    "rejects tag outside /^[a-z0-9-]+$/: %s",
     (tag) => {
       expect(validatePost({ ...valid, tags: [tag] })).toHaveProperty("tags");
     },
   );
-  it.each(["vue", "vue-3", "node_js", "a1"])("accepts tag %s", (tag) => {
+  it.each(["vue", "vue-3", "a1", "2024"])("accepts tag %s", (tag) => {
     expect(validatePost({ ...valid, tags: [tag] })).not.toHaveProperty("tags");
   });
   it("reports several errors at once", () => {
@@ -54,17 +66,18 @@ describe("validatePost", () => {
 });
 
 describe("normalizeTags", () => {
-  it("lowercases, trims and de-duplicates preserving first-seen order", () => {
-    expect(normalizeTags([" Vue ", "vue", "NODE", "Node", "ts"])).toEqual([
+  it("splits comma-separated text, lowercases, trims and de-duplicates in first-seen order", () => {
+    expect(normalizeTags(" Vue , vue,NODE, Node ,ts")).toEqual([
       "vue",
       "node",
       "ts",
     ]);
   });
   it("drops empty entries", () => {
-    expect(normalizeTags(["", "  ", "a"])).toEqual(["a"]);
+    expect(normalizeTags(",  , a,")).toEqual(["a"]);
   });
-  it("returns [] for no tags", () => {
-    expect(normalizeTags([])).toEqual([]);
+  it("returns [] for empty text", () => {
+    expect(normalizeTags("")).toEqual([]);
+    expect(normalizeTags("   ")).toEqual([]);
   });
 });
