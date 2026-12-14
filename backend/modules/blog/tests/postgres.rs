@@ -17,31 +17,49 @@ struct Db {
 }
 
 async fn connect() -> Db {
-    let url = std::env::var(DB_ENV).unwrap_or_else(|_| panic!("set {DB_ENV} to a disposable database"));
-    let admin = PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap();
+    let url =
+        std::env::var(DB_ENV).unwrap_or_else(|_| panic!("set {DB_ENV} to a disposable database"));
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap();
     let schema = format!("blog_test_{}", Uuid::new_v4().simple());
-    admin.execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}"))).await.unwrap();
+    admin
+        .execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+        .await
+        .unwrap();
     let search = schema.clone();
     let pool = PgPoolOptions::new()
         .max_connections(2)
         .after_connect(move |conn, _| {
             let search = search.clone();
             Box::pin(async move {
-                sqlx::query("SELECT set_config('search_path',$1,false)").bind(search).execute(conn).await?;
+                sqlx::query("SELECT set_config('search_path',$1,false)")
+                    .bind(search)
+                    .execute(conn)
+                    .await?;
                 Ok(())
             })
         })
         .connect(&url)
         .await
         .unwrap();
-    Db { admin, pool, schema }
+    Db {
+        admin,
+        pool,
+        schema,
+    }
 }
 
 impl Db {
     async fn finish(self) {
         self.pool.close().await;
         self.admin
-            .execute(sqlx::AssertSqlSafe(format!("DROP SCHEMA {} CASCADE", self.schema)))
+            .execute(sqlx::AssertSqlSafe(format!(
+                "DROP SCHEMA {} CASCADE",
+                self.schema
+            )))
             .await
             .unwrap();
     }
@@ -86,9 +104,19 @@ async fn constraints_reject_public_post_with_null_status() {
                 .await
         }
     };
-    let err = insert("public", None).await.expect_err("public + NULL status must be rejected");
-    assert!(err.as_database_error().is_some_and(|e| e.is_check_violation()), "{err}");
-    insert("public", Some("draft")).await.expect("public draft is valid");
-    insert("private", None).await.expect("private without status is valid");
+    let err = insert("public", None)
+        .await
+        .expect_err("public + NULL status must be rejected");
+    assert!(
+        err.as_database_error()
+            .is_some_and(|e| e.is_check_violation()),
+        "{err}"
+    );
+    insert("public", Some("draft"))
+        .await
+        .expect("public draft is valid");
+    insert("private", None)
+        .await
+        .expect("private without status is valid");
     db.finish().await;
 }

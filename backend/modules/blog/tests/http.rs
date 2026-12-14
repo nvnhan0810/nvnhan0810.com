@@ -1,7 +1,7 @@
 //! Router-level tests for the blog module, driven by `tower::ServiceExt::oneshot`.
 //!
 //! The blog crate was not available when these were written, so the tests assume:
-//! - `blog::blog_routes(identity: IdentityState, pool: PgPool) -> axum::Router`, serving `/blog/v1/...`
+//! - `blog::routes(identity: IdentityState, pool: PgPool) -> axum::Router`, nested under `/blog`
 //! - table `blog_posts` with column `share_expires_at`, migration `20261214000001_blog_posts`
 //! - JSON fields: `title`, `body`, `short_description`, `tags`, `visibility` (`public|private`),
 //!   `status` (`draft|published`), `share` (object or null) with `token`, `expires_at`, `path`
@@ -49,7 +49,12 @@ const TTL_MAX_MINUTES: i64 = 10_080;
 
 struct NoGoogle;
 impl GoogleIdentityProvider for NoGoogle {
-    fn authenticate<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> PortFuture<'a, GoogleIdentity> {
+    fn authenticate<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> PortFuture<'a, GoogleIdentity> {
         unreachable!("google login is not used in these tests")
     }
 }
@@ -73,29 +78,48 @@ fn sorted_sql(dir: &str) -> Vec<String> {
         .filter(|p| p.to_string_lossy().ends_with(".up.sql"))
         .collect();
     files.sort();
-    files.into_iter().map(|p| std::fs::read_to_string(p).unwrap()).collect()
+    files
+        .into_iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect()
 }
 
 async fn setup() -> Ctx {
-    let url = std::env::var(DB_ENV).unwrap_or_else(|_| panic!("set {DB_ENV} to a disposable database"));
-    let admin = PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap();
+    let url =
+        std::env::var(DB_ENV).unwrap_or_else(|_| panic!("set {DB_ENV} to a disposable database"));
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap();
     let schema = format!("blog_test_{}", Uuid::new_v4().simple());
-    admin.execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}"))).await.unwrap();
+    admin
+        .execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
+        .await
+        .unwrap();
     let search = schema.clone();
     let pool = PgPoolOptions::new()
         .max_connections(4)
         .after_connect(move |conn, _| {
             let search = search.clone();
             Box::pin(async move {
-                sqlx::query("SELECT set_config('search_path',$1,false)").bind(search).execute(conn).await?;
+                sqlx::query("SELECT set_config('search_path',$1,false)")
+                    .bind(search)
+                    .execute(conn)
+                    .await?;
                 Ok(())
             })
         })
         .connect(&url)
         .await
         .unwrap();
-    for sql in sorted_sql("../identity/migrations").into_iter().chain(sorted_sql("migrations")) {
-        pool.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(sql))).await.unwrap();
+    for sql in sorted_sql("../identity/migrations")
+        .into_iter()
+        .chain(sorted_sql("migrations"))
+    {
+        pool.execute(sqlx::raw_sql(sqlx::AssertSqlSafe(sql)))
+            .await
+            .unwrap();
     }
     let config = IdentityConfig {
         app_url: "https://sso.example".into(),
@@ -123,19 +147,41 @@ async fn setup() -> Ctx {
     sqlx::query("INSERT INTO sso_clients(id,client_id,name,client_type,redirect_uris,scopes) VALUES($1,$2,'t','public',ARRAY['https://x.example/cb'],ARRAY['profile'])")
         .bind(client).bind(CLIENT_ID).execute(&pool).await.unwrap();
     let (root, other) = (Uuid::new_v4(), Uuid::new_v4());
-    for (id, email) in [(root, ROOT_EMAIL.to_owned()), (other, format!("{other}@example.com"))] {
-        sqlx::query("INSERT INTO identity_users(id,google_subject,email,name) VALUES($1,$2,$3,'u')")
-            .bind(id).bind(id.to_string()).bind(email).execute(&pool).await.unwrap();
+    for (id, email) in [
+        (root, ROOT_EMAIL.to_owned()),
+        (other, format!("{other}@example.com")),
+    ] {
+        sqlx::query(
+            "INSERT INTO identity_users(id,google_subject,email,name) VALUES($1,$2,$3,'u')",
+        )
+        .bind(id)
+        .bind(id.to_string())
+        .bind(email)
+        .execute(&pool)
+        .await
+        .unwrap();
     }
-    let app = blog::blog_routes(identity, pool.clone());
-    Ctx { admin, schema, pool, app, crypto, client, root, other }
+    let app = Router::new().nest("/blog", blog::routes(identity, pool.clone()));
+    Ctx {
+        admin,
+        schema,
+        pool,
+        app,
+        crypto,
+        client,
+        root,
+        other,
+    }
 }
 
 impl Ctx {
     async fn finish(self) {
         self.pool.close().await;
         self.admin
-            .execute(sqlx::AssertSqlSafe(format!("DROP SCHEMA {} CASCADE", self.schema)))
+            .execute(sqlx::AssertSqlSafe(format!(
+                "DROP SCHEMA {} CASCADE",
+                self.schema
+            )))
             .await
             .unwrap();
     }
@@ -161,10 +207,19 @@ impl Ctx {
             .unwrap()
     }
 
-    async fn call(&self, user: Option<Uuid>, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    async fn call(
+        &self,
+        user: Option<Uuid>,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let mut req = Request::builder().method(method).uri(uri);
         if let Some(user) = user {
-            req = req.header(header::AUTHORIZATION, format!("Bearer {}", self.token(user).await));
+            req = req.header(
+                header::AUTHORIZATION,
+                format!("Bearer {}", self.token(user).await),
+            );
         }
         let body = match body {
             Some(v) => {
@@ -173,10 +228,20 @@ impl Ctx {
             }
             None => Body::empty(),
         };
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let res = self
+            .app
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
-        let bytes = axum::body::to_bytes(res.into_body(), BODY_LIMIT).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        let bytes = axum::body::to_bytes(res.into_body(), BODY_LIMIT)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     /// Request as the system-root user.
@@ -196,15 +261,18 @@ impl Ctx {
 
     async fn share(&self, id: &str, ttl: Option<i64>) -> (StatusCode, Value) {
         let body = ttl.map(|t| json!({"ttl_minutes": t}));
-        self.as_root(Method::POST, &format!("{ADMIN_POSTS}/{id}/share"), body).await
+        self.as_root(Method::POST, &format!("{ADMIN_POSTS}/{id}/share"), body)
+            .await
     }
 
     async fn expire_share(&self, id: &str) {
-        sqlx::query("UPDATE blog_posts SET share_expires_at = now() - interval '1 minute' WHERE id = $1")
-            .bind(Uuid::parse_str(id).unwrap())
-            .execute(&self.pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE blog_posts SET share_expires_at = now() - interval '1 minute' WHERE id = $1",
+        )
+        .bind(Uuid::parse_str(id).unwrap())
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 }
 
@@ -244,7 +312,9 @@ blog_test!(admin_endpoints_require_bearer_token, |c| {
     let (status, body) = c.call(None, Method::GET, ADMIN_POSTS, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body, json!({"error": "invalid_token"}));
-    let (status, body) = c.call(None, Method::POST, ADMIN_POSTS, Some(private_post("t"))).await;
+    let (status, body) = c
+        .call(None, Method::POST, ADMIN_POSTS, Some(private_post("t")))
+        .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body, json!({"error": "invalid_token"}));
 });
@@ -253,7 +323,14 @@ blog_test!(admin_endpoints_forbid_non_root_user, |c| {
     let (status, body) = c.call(Some(c.other), Method::GET, ADMIN_POSTS, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, json!({"error": "forbidden"}));
-    let (status, body) = c.call(Some(c.other), Method::POST, ADMIN_POSTS, Some(private_post("t"))).await;
+    let (status, body) = c
+        .call(
+            Some(c.other),
+            Method::POST,
+            ADMIN_POSTS,
+            Some(private_post("t")),
+        )
+        .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, json!({"error": "forbidden"}));
 });
@@ -298,17 +375,32 @@ async fn create_error(c: &Ctx, mutate: impl FnOnce(&mut Value)) -> Value {
 }
 
 blog_test!(validation_title_and_body, |c| {
-    assert_eq!(create_error(&c, |p| p["title"] = json!("")).await["title"], "required");
+    assert_eq!(
+        create_error(&c, |p| p["title"] = json!("")).await["title"],
+        "required"
+    );
     let long = "a".repeat(TITLE_MAX + 1);
-    assert_eq!(create_error(&c, |p| p["title"] = json!(long)).await["title"], "too_long");
-    assert_eq!(create_error(&c, |p| p["body"] = json!("")).await["body"], "required");
+    assert_eq!(
+        create_error(&c, |p| p["title"] = json!(long)).await["title"],
+        "too_long"
+    );
+    assert_eq!(
+        create_error(&c, |p| p["body"] = json!("")).await["body"],
+        "required"
+    );
 });
 
 blog_test!(validation_tags, |c| {
     let many: Vec<String> = (0..=TAGS_MAX).map(|i| format!("tag{i}")).collect();
     assert_eq!(many.len(), TAGS_MAX + 1);
-    assert_eq!(create_error(&c, |p| p["tags"] = json!(many)).await["tags"], "too_many");
-    assert_eq!(create_error(&c, |p| p["tags"] = json!(["bad tag!"])).await["tags"], "invalid");
+    assert_eq!(
+        create_error(&c, |p| p["tags"] = json!(many)).await["tags"],
+        "too_many"
+    );
+    assert_eq!(
+        create_error(&c, |p| p["tags"] = json!(["bad tag!"])).await["tags"],
+        "invalid"
+    );
 });
 
 blog_test!(tags_are_lowercased_trimmed_and_deduplicated, |c| {
@@ -325,9 +417,17 @@ blog_test!(put_replaces_all_fields, |c| {
     let id = id_of(&created);
     let replacement = json!({"title": "New", "body": "New body", "short_description": "new short",
         "tags": ["a", "b"], "visibility": VISIBILITY_PUBLIC, "status": STATUS_PUBLISHED});
-    let (status, body) = c.as_root(Method::PUT, &format!("{ADMIN_POSTS}/{id}"), Some(replacement)).await;
+    let (status, body) = c
+        .as_root(
+            Method::PUT,
+            &format!("{ADMIN_POSTS}/{id}"),
+            Some(replacement),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (_, got) = c.as_root(Method::GET, &format!("{ADMIN_POSTS}/{id}"), None).await;
+    let (_, got) = c
+        .as_root(Method::GET, &format!("{ADMIN_POSTS}/{id}"), None)
+        .await;
     assert_eq!(got["title"], "New");
     assert_eq!(got["body"], "New body");
     assert_eq!(got["short_description"], "new short");
@@ -346,24 +446,33 @@ blog_test!(delete_returns_204_then_404, |c| {
 });
 
 blog_test!(non_uuid_id_is_not_found, |c| {
-    let (status, _) = c.as_root(Method::GET, &format!("{ADMIN_POSTS}/not-a-uuid"), None).await;
+    let (status, _) = c
+        .as_root(Method::GET, &format!("{ADMIN_POSTS}/not-a-uuid"), None)
+        .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 });
 
 // ---------- public reads ----------
 
-blog_test!(public_list_has_only_published_public_posts_newest_first_without_body, |c| {
-    let first = id_of(&c.create(public_post("First", STATUS_PUBLISHED)).await);
-    let second = id_of(&c.create(public_post("Second", STATUS_PUBLISHED)).await);
-    c.create(public_post("Draft", STATUS_DRAFT)).await;
-    c.create(private_post("Private")).await;
-    let (status, body) = c.anon_get(PUBLIC_POSTS).await;
-    assert_eq!(status, StatusCode::OK);
-    let items = body.as_array().cloned().or_else(|| body["items"].as_array().cloned()).expect("list");
-    let ids: Vec<&str> = items.iter().map(|p| p["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, vec![second.as_str(), first.as_str()]);
-    assert!(items.iter().all(|p| p.get("body").is_none()));
-});
+blog_test!(
+    public_list_has_only_published_public_posts_newest_first_without_body,
+    |c| {
+        let first = id_of(&c.create(public_post("First", STATUS_PUBLISHED)).await);
+        let second = id_of(&c.create(public_post("Second", STATUS_PUBLISHED)).await);
+        c.create(public_post("Draft", STATUS_DRAFT)).await;
+        c.create(private_post("Private")).await;
+        let (status, body) = c.anon_get(PUBLIC_POSTS).await;
+        assert_eq!(status, StatusCode::OK);
+        let items = body
+            .as_array()
+            .cloned()
+            .or_else(|| body["items"].as_array().cloned())
+            .expect("list");
+        let ids: Vec<&str> = items.iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, vec![second.as_str(), first.as_str()]);
+        assert!(items.iter().all(|p| p.get("body").is_none()));
+    }
+);
 
 blog_test!(public_list_filters_by_tag, |c| {
     let mut rust = public_post("Rusty", STATUS_PUBLISHED);
@@ -374,7 +483,11 @@ blog_test!(public_list_filters_by_tag, |c| {
     c.create(web).await;
     let (status, body) = c.anon_get(&format!("{PUBLIC_POSTS}?tag=rust")).await;
     assert_eq!(status, StatusCode::OK);
-    let items = body.as_array().cloned().or_else(|| body["items"].as_array().cloned()).expect("list");
+    let items = body
+        .as_array()
+        .cloned()
+        .or_else(|| body["items"].as_array().cloned())
+        .expect("list");
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["id"], rust_id);
 });
@@ -404,8 +517,10 @@ blog_test!(share_private_post_returns_token_expiry_and_path, |c| {
     assert_eq!(token.len(), TOKEN_HEX_LEN);
     assert!(token.chars().all(|ch| ch.is_ascii_hexdigit()));
     assert_eq!(body["path"], format!("/shared/{token}"));
-    let expires = chrono::DateTime::parse_from_rfc3339(body["expires_at"].as_str().unwrap()).unwrap();
-    let drift = (expires.with_timezone(&chrono::Utc) - before).num_seconds() - DEFAULT_TTL_MINUTES * 60;
+    let expires =
+        chrono::DateTime::parse_from_rfc3339(body["expires_at"].as_str().unwrap()).unwrap();
+    let drift =
+        (expires.with_timezone(&chrono::Utc) - before).num_seconds() - DEFAULT_TTL_MINUTES * 60;
     assert!(drift.abs() < 60, "expires_at off by {drift}s");
 });
 
@@ -439,7 +554,9 @@ blog_test!(shared_link_ok_before_expiry_and_gone_after, |c| {
 });
 
 blog_test!(unknown_share_token_is_not_found, |c| {
-    let (status, _) = c.anon_get(&format!("{SHARED}/{}", "0".repeat(TOKEN_HEX_LEN))).await;
+    let (status, _) = c
+        .anon_get(&format!("{SHARED}/{}", "0".repeat(TOKEN_HEX_LEN)))
+        .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 });
 
@@ -457,7 +574,9 @@ blog_test!(resharing_rotates_token, |c| {
 blog_test!(revoking_share_invalidates_token, |c| {
     let id = id_of(&c.create(private_post("Revoke")).await);
     let (_, share) = c.share(&id, None).await;
-    let (status, _) = c.as_root(Method::DELETE, &format!("{ADMIN_POSTS}/{id}/share"), None).await;
+    let (status, _) = c
+        .as_root(Method::DELETE, &format!("{ADMIN_POSTS}/{id}/share"), None)
+        .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = c.anon_get(&format!("{SHARED}/{}", token_of(&share))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -467,7 +586,9 @@ blog_test!(making_shared_post_public_clears_share, |c| {
     let id = id_of(&c.create(private_post("Flip")).await);
     let (_, share) = c.share(&id, None).await;
     let flipped = public_post("Flip", STATUS_PUBLISHED);
-    let (status, body) = c.as_root(Method::PUT, &format!("{ADMIN_POSTS}/{id}"), Some(flipped)).await;
+    let (status, body) = c
+        .as_root(Method::PUT, &format!("{ADMIN_POSTS}/{id}"), Some(flipped))
+        .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["share"], Value::Null);
     let (status, _) = c.anon_get(&format!("{SHARED}/{}", token_of(&share))).await;
