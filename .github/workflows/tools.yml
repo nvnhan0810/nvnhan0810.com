@@ -32,6 +32,7 @@ jobs:
           cache-dependency-path: tools/package-lock.json
       - run: bash -n deploy.sh
       - run: npm ci --include=dev
+      - run: npm test
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
