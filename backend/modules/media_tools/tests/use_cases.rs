@@ -1,15 +1,16 @@
 //! Use-case tests with hand-written fake ports (no network, yt-dlp or ffmpeg).
 //!
-//! Assumed shapes (brief fixed only names): ports are `#[async_trait]` traits
-//! held as `Arc<dyn ...>`; handlers expose `new(..)` and `async handle(cmd)`.
-//! Constructors of `MediaInfo`/`ExportedClip` are isolated in helpers below.
+//! Ports return `PortFuture<'a, T>` (boxed pinned future, no `async_trait`) and
+//! are held as `Arc<dyn ...>`; handlers expose `new(..)` and `async handle(cmd)`.
+//! `MediaInfo` is built with a struct literal and `ExportedClip` with
+//! `ExportedClip::new(path, file_name, content_type, cleanup_dir)`; both are
+//! isolated in the helpers below.
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use async_trait::async_trait;
 use media_tools::application::{
     ClipExporter, ExportClip, ExportClipHandler, ExportedClip, GetMediaInfo,
-    GetMediaInfoHandler, MediaDownloader,
+    GetMediaInfoHandler, MediaDownloader, PortFuture,
 };
 use media_tools::domain::{MediaError, MediaInfo, MediaUrl, OutputFormat, TrimRange};
 use tempfile::TempDir;
@@ -18,13 +19,20 @@ const VALID_URL: &str = "https://www.youtube.com/watch?v=abc";
 const DURATION_MS: u64 = 10_000;
 
 fn info() -> MediaInfo {
-    MediaInfo::new("Title".to_string(), DURATION_MS, None)
+    MediaInfo { title: "Title".to_string(), duration_ms: DURATION_MS }
 }
 
 fn clip_in(dir: TempDir, file_name: &str, format: OutputFormat) -> ExportedClip {
     let path = dir.path().join(file_name);
     std::fs::write(&path, b"data").unwrap();
-    ExportedClip::new(dir, file_name.to_string(), format)
+    // Hand ownership of the directory to the clip: it must delete it on drop.
+    let cleanup_dir = dir.keep();
+    ExportedClip::new(
+        path,
+        file_name.to_string(),
+        format.content_type().to_string(),
+        cleanup_dir,
+    )
 }
 
 struct FakeDownloader {
@@ -41,11 +49,11 @@ impl FakeDownloader {
     }
 }
 
-#[async_trait]
 impl MediaDownloader for FakeDownloader {
-    async fn fetch_info(&self, _url: &MediaUrl) -> Result<MediaInfo, MediaError> {
+    fn fetch_info<'a>(&'a self, _url: &'a MediaUrl) -> PortFuture<'a, MediaInfo> {
         *self.calls.lock().unwrap() += 1;
-        self.result.clone()
+        let result = self.result.clone();
+        Box::pin(async move { result })
     }
 }
 
@@ -80,14 +88,13 @@ impl FakeExporter {
     }
 }
 
-#[async_trait]
 impl ClipExporter for FakeExporter {
-    async fn export(
-        &self,
-        url: &MediaUrl,
+    fn export<'a>(
+        &'a self,
+        url: &'a MediaUrl,
         format: OutputFormat,
         range: TrimRange,
-    ) -> Result<ExportedClip, MediaError> {
+    ) -> PortFuture<'a, ExportedClip> {
         self.calls.lock().unwrap().push((
             url.as_str().to_string(),
             format,
@@ -96,11 +103,14 @@ impl ClipExporter for FakeExporter {
         ));
         let dir = tempfile::tempdir().unwrap();
         *self.created_dir.lock().unwrap() = Some(dir.path().to_path_buf());
-        if let Some(error) = self.failure.clone() {
-            *self.leaked_dir.lock().unwrap() = Some(dir.path().to_path_buf());
-            return Err(error); // `dir` dropped here -> must not leave garbage
-        }
-        Ok(clip_in(dir, &format!("clip.{}", format.extension()), format))
+        let result = match self.failure.clone() {
+            Some(error) => {
+                *self.leaked_dir.lock().unwrap() = Some(dir.path().to_path_buf());
+                Err(error) // `dir` dropped here -> must not leave garbage
+            }
+            None => Ok(clip_in(dir, &format!("clip.{}", format.extension()), format)),
+        };
+        Box::pin(async move { result })
     }
 }
 
@@ -167,7 +177,7 @@ async fn export_happy_path_calls_exporter_with_params() {
         .handle(export_cmd(VALID_URL, OutputFormat::Audio, 1000, 5000))
         .await
         .expect("clip");
-    assert!(clip.file_name().ends_with(".mp3"), "{}", clip.file_name());
+    assert!(clip.file_name.ends_with(".mp3"), "{}", clip.file_name);
     assert_eq!(
         exporter.calls(),
         vec![(VALID_URL.to_string(), OutputFormat::Audio, 1000, 5000)]
