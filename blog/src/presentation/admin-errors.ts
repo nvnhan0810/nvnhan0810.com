@@ -1,27 +1,28 @@
 import { ref, type Ref } from "vue";
+import { useRouter, type Router } from "vue-router";
 import { ErrorCode, HttpStatus } from "../domain/constants";
 import { session } from "../app/services";
-import { vueRouter } from "../app/router";
 import { ApiError, errorMessage } from "../infrastructure/transport";
 
 export interface AdminErrorState {
   forbidden: Ref<boolean>;
   message: Ref<string>;
-  /** Returns true when the error was a field-validation error left to the caller. */
+  /** Maps an API error to view state; 401 signs out and redirects to login. */
   handle: (error: unknown) => Promise<void>;
   logout: () => Promise<void>;
 }
 
-export async function logoutAndLogin(): Promise<void> {
+export async function logoutAndLogin(router: Router): Promise<void> {
   try {
     await session.logout();
   } catch {
     // The local session is already cleared; the revoke call is best effort.
   }
-  await vueRouter.replace("/login");
+  await router.replace("/login");
 }
 
 export function useAdminErrors(): AdminErrorState {
+  const router = useRouter();
   const forbidden = ref(false);
   const message = ref("");
   async function handle(error: unknown): Promise<void> {
@@ -38,11 +39,11 @@ export function useAdminErrors(): AdminErrorState {
         error.status === HttpStatus.Unauthorized ||
         error.code === ErrorCode.InvalidGrant
       ) {
-        await logoutAndLogin();
+        await logoutAndLogin(router);
         return;
       }
     }
     message.value = errorMessage(error);
   }
-  return { forbidden, message, handle, logout: logoutAndLogin };
+  return { forbidden, message, handle, logout: () => logoutAndLogin(router) };
 }
