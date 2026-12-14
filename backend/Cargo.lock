@@ -224,6 +224,7 @@ dependencies = [
  "foreign",
  "governor",
  "identity",
+ "media-tools-module",
  "ordering",
  "serde",
  "serde_json",
@@ -2043,10 +2044,18 @@ dependencies = [
 name = "media-tools-module"
 version = "0.1.0"
 dependencies = [
+ "app-config",
+ "axum",
+ "futures-util",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]

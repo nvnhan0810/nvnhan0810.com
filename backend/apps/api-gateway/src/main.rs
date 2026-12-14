@@ -53,6 +53,10 @@ async fn run(source: config::ConfigSource, pool: sqlx::PgPool) {
 
     let agent_config = agent::AgentConfig::new(&config.storage.public_dir);
 
+    let media_tools_config = media_tools::MediaToolsConfig::from_source(&source)
+        .expect("Invalid media tools configuration");
+    let media_tools_state = media_tools::MediaToolsState::new(&media_tools_config);
+
     // 1. Mỗi IP được hồi 1 request / 500ms (2 request / giây), burst tối đa 5.
     let governor_conf = GovernorConfigBuilder::default()
         .per_millisecond(500)
@@ -85,6 +89,7 @@ async fn run(source: config::ConfigSource, pool: sqlx::PgPool) {
         .nest("/todos", todos::routes(identity_state.clone(), pool.clone(), todos::infrastructure::worker::PushConfig::from_source(&source), agent_link))
         .nest("/wallets", wallets::wallets_routes(identity_state.clone(), pool.clone()))
         .nest("/agent", agent::routes(agent_config))
+        .nest("/media-tools", media_tools::routes(media_tools_state))
         // Gắn các middleware tầng ứng dụng:
         .layer(GovernorLayer::new(governor_conf)) // Chống spam request
         .merge(integration_routes)
