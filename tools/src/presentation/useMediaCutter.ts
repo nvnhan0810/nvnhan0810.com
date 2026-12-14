@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 import { exportClip, loadMedia } from '../media/application/media'
 import type { ExportedFile } from '../media/application/media'
 import { clampRange, moveHandle, validateRange } from '../media/domain/clip'
@@ -47,7 +47,15 @@ export function useMediaCutter(gateway: MediaGateway = createHttpMediaGateway(ME
   const clipLengthMs = computed(() => range.value.endMs - range.value.startMs)
   const rangeCode = computed(() => (info.value === null ? null : rangeErrorCode(range.value, durationMs.value)))
   const rangeMessage = computed(() => (rangeCode.value === null ? null : describeError(rangeCode.value)))
-  const canExport = computed(() => info.value !== null && rangeCode.value === null && !exporting.value && !previewing.value)
+  const hasInputError = computed(() => startError.value !== null || endError.value !== null)
+  const canExport = computed(
+    () =>
+      info.value !== null &&
+      rangeCode.value === null &&
+      !hasInputError.value &&
+      !exporting.value &&
+      !previewing.value,
+  )
   const isYoutube = computed(() => info.value?.videoId != null)
 
   function revokePreview(): void {
@@ -169,7 +177,8 @@ export function useMediaCutter(gateway: MediaGateway = createHttpMediaGateway(ME
     reset()
   }
 
-  onBeforeUnmount(revokePreview)
+  // Only register the hook inside a component; the composable can also run outside setup() (e.g. in tests).
+  if (getCurrentInstance() !== null) onBeforeUnmount(revokePreview)
 
   return {
     url, info, format, range, startText, endText, startError, endError, errorMessage, previewUrl,
