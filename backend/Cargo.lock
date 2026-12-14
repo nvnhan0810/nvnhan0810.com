@@ -632,7 +632,6 @@ dependencies = [
  "app-resources",
  "app-telemetry",
  "axum",
- "blog",
  "chrono",
  "foreign",
  "identity",
