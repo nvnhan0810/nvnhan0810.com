@@ -8,10 +8,10 @@ fn parse(raw: &str) -> Result<MediaUrl, MediaError> {
 #[test]
 fn parse_accepts_supported_urls_with_platform() {
     let cases = [
-        ("https://www.youtube.com/watch?v=abc", Platform::YouTube),
-        ("https://youtu.be/abc", Platform::YouTube),
-        ("https://www.youtube.com/shorts/abc", Platform::YouTube),
-        ("https://m.youtube.com/watch?v=abc", Platform::YouTube),
+        ("https://www.youtube.com/watch?v=abc", Platform::Youtube),
+        ("https://youtu.be/abc", Platform::Youtube),
+        ("https://www.youtube.com/shorts/abc", Platform::Youtube),
+        ("https://m.youtube.com/watch?v=abc", Platform::Youtube),
         ("https://www.facebook.com/reel/123", Platform::Facebook),
         ("https://fb.watch/xyz", Platform::Facebook),
         ("https://www.facebook.com/user/videos/123", Platform::Facebook),
@@ -25,7 +25,7 @@ fn parse_accepts_supported_urls_with_platform() {
 #[test]
 fn parse_trims_surrounding_whitespace() {
     let url = parse("  https://youtu.be/abc \n").expect("trimmed url");
-    assert_eq!(url.platform(), Platform::YouTube);
+    assert_eq!(url.platform(), Platform::Youtube);
     assert_eq!(url.as_str(), "https://youtu.be/abc");
 }
 
@@ -103,9 +103,9 @@ fn trim_range_enforces_max_length() {
 #[test]
 fn output_format_extension_and_mime() {
     assert_eq!(OutputFormat::Audio.extension(), "mp3");
-    assert_eq!(OutputFormat::Audio.mime_type(), "audio/mpeg");
+    assert_eq!(OutputFormat::Audio.content_type(), "audio/mpeg");
     assert_eq!(OutputFormat::Video.extension(), "mp4");
-    assert_eq!(OutputFormat::Video.mime_type(), "video/mp4");
+    assert_eq!(OutputFormat::Video.content_type(), "video/mp4");
 }
 
 #[test]
