@@ -88,6 +88,7 @@ async fn run(source: config::ConfigSource, pool: sqlx::PgPool) {
         .nest("/foreign", foreign.router())
         .nest("/todos", todos::routes(identity_state.clone(), pool.clone(), todos::infrastructure::worker::PushConfig::from_source(&source), agent_link))
         .nest("/wallets", wallets::wallets_routes(identity_state.clone(), pool.clone()))
+        .nest("/blog", blog::routes(identity_state.clone(), pool.clone()))
         .nest("/agent", agent::routes(agent_config))
         .nest("/media-tools", media_tools::routes(media_tools_state))
         // Gắn các middleware tầng ứng dụng:
