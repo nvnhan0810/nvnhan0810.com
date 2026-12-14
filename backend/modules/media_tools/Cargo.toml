@@ -1,0 +1,16 @@
+[package]
+name = "media-tools-module"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+
+[lib]
+name = "media_tools"
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+url = "2"
+
+[dev-dependencies]
+tokio.workspace = true
