@@ -12,14 +12,20 @@ use media_tools::application::{
     ClipExporter, ExportClip, ExportClipHandler, ExportedClip, GetMediaInfo,
     GetMediaInfoHandler, MediaDownloader, PortFuture,
 };
-use media_tools::domain::{MediaError, MediaInfo, MediaUrl, OutputFormat, TrimRange};
+use media_tools::domain::{MediaError, MediaInfo, MediaUrl, OutputFormat, Platform, TrimRange};
 use tempfile::TempDir;
 
 const VALID_URL: &str = "https://www.youtube.com/watch?v=abc";
 const DURATION_MS: u64 = 10_000;
 
 fn info() -> MediaInfo {
-    MediaInfo { title: "Title".to_string(), duration_ms: DURATION_MS }
+    MediaInfo {
+        title: "Title".to_string(),
+        duration_ms: DURATION_MS,
+        platform: Platform::Youtube,
+        thumbnail_url: None,
+        video_id: Some("id".to_string()),
+    }
 }
 
 fn clip_in(dir: TempDir, file_name: &str, format: OutputFormat) -> ExportedClip {
@@ -30,7 +36,7 @@ fn clip_in(dir: TempDir, file_name: &str, format: OutputFormat) -> ExportedClip 
     ExportedClip::new(
         path,
         file_name.to_string(),
-        format.content_type().to_string(),
+        format.content_type(),
         cleanup_dir,
     )
 }
