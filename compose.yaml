@@ -93,6 +93,22 @@ services:
     networks:
       - backend-network
 
+  blog:
+    build:
+      context: ./blog
+      dockerfile: Dockerfile
+    container_name: blog
+    ports:
+      - "5178:5178"
+    volumes:
+      - ./blog:/app
+    environment:
+      - VITE_SSO_CLIENT_ID=blog-web
+    depends_on:
+      - backend
+    networks:
+      - backend-network
+
 volumes:
   backend-target:
   cargo-registry:
