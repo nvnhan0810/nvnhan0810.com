@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { extname, resolve, sep } from 'node:path'
+import { basename, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Renderer } from './types.ts'
 import { resolveLocale, injectHtml } from './render-html.ts'
@@ -58,7 +58,11 @@ const mimeTypes: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.pdf': 'application/pdf',
+  '.apk': 'application/vnd.android.package-archive',
 }
+
+// Files at a fixed URL whose contents get replaced (e.g. /app.apk): revalidate on every request.
+const downloadExtensions = new Set(['.apk'])
 
 function send(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -77,12 +81,19 @@ async function serveAsset(
     if (!actual.startsWith(`${clientDirectory}${sep}`) || !(await stat(actual)).isFile())
       return false
     const body = await readFile(actual)
+    const extension = extname(actual)
+    const download = downloadExtensions.has(extension)
     res.writeHead(200, {
-      'Content-Type': mimeTypes[extname(actual)] ?? 'application/octet-stream',
+      'Content-Type': mimeTypes[extension] ?? 'application/octet-stream',
       'Content-Length': body.length,
-      'Cache-Control': pathname.startsWith('/assets/')
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=3600',
+      'Cache-Control': download
+        ? 'public, no-cache'
+        : pathname.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600',
+      ...(download && {
+        'Content-Disposition': `attachment; filename="${basename(actual)}"`,
+      }),
     })
     res.end(req.method === 'HEAD' ? undefined : body)
     return true
