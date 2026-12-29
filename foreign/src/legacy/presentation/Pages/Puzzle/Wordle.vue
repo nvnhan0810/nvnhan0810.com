@@ -229,7 +229,7 @@ const screenClass = computed(() => ({
       @close="exitOpen = false"
       @confirm="confirmExit"
     />
-    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle">
+    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle wordle-screen">
       <button
         type="button"
         class="puzzle-close puzzle-exit-floating"
@@ -277,7 +277,11 @@ const screenClass = computed(() => ({
         </div>
 
         <div class="puzzle-screen-scroll">
-          <div class="wordle-board" aria-label="Wordle board">
+          <div
+            class="wordle-board"
+            aria-label="Wordle board"
+            :style="{ '--word-length': wordLength }"
+          >
             <div
               v-for="row in maxGuesses"
               :key="row"
@@ -290,6 +294,7 @@ const screenClass = computed(() => ({
                 v-for="col in wordLength"
                 :key="col"
                 class="wordle-tile"
+                :style="{ '--tile-index': col - 1 }"
                 :class="{
                   'is-revealed': !!tileFor(row - 1, col - 1)?.state,
                   [`is-${tileFor(row - 1, col - 1)?.state || ''}`]: !!tileFor(

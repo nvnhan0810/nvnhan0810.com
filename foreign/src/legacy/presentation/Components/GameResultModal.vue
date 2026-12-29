@@ -148,6 +148,7 @@ onBeforeUnmount(() => {
       class="game-result-dialog"
       :class="{
         'is-win': isWin,
+        'is-record': isWin && record != null,
         'is-miss': isMiss,
         'is-advancing': advancing && !nextError,
       }"
@@ -158,7 +159,7 @@ onBeforeUnmount(() => {
     >
       <header class="result-hero">
         <div v-if="isWin" class="result-sparks" aria-hidden="true">
-          <i v-for="spark in 10" :key="spark" :style="{ '--spark': spark }" />
+          <i v-for="spark in 24" :key="spark" :style="{ '--spark': spark }" />
         </div>
         <span class="result-outcome-icon" aria-hidden="true">
           <Trophy v-if="isWin" :size="18" /><CircleX
