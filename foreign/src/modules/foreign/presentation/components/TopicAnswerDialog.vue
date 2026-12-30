@@ -2,7 +2,7 @@
 import { CircleCheck, CircleX } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import type { Reveal } from '../../../../legacy/domain/models'
-import { sensesOf } from '../../domain/topic-step'
+import { senseOf } from '../../domain/topic-step'
 
 const props = defineProps<{
   correct: boolean
@@ -15,7 +15,7 @@ const emit = defineEmits<{ continue: [] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const action = ref<HTMLButtonElement | null>(null)
-const meaning = computed(() => sensesOf(props.reveal)[0]?.definition)
+const meaning = computed(() => senseOf(props.reveal).definition)
 
 onMounted(() => {
   dialog.value?.showModal?.()

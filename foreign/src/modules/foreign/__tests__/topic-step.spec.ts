@@ -63,6 +63,16 @@ const harbor = {
       part_of_speech: 'noun',
       definition: 'a sheltered place for ships',
       definition_vi: HARBOR_VI,
+      example: 'The ship entered the harbor.',
+      example_translations: {
+        'The ship entered the harbor.': 'Con tàu vào cảng.',
+      },
+    },
+    {
+      part_of_speech: 'verb',
+      definition: 'to give shelter to someone',
+      definition_vi: 'che giấu',
+      example: 'They harbor fugitives.',
     },
   ],
 }
@@ -400,6 +410,24 @@ async function finishQuiz() {
 }
 
 describe('flash cards', () => {
+  it('uses only the quiz sense and its example for a word with multiple meanings', async () => {
+    await openStep()
+    await flip('harbor')
+
+    expect(visibleText()).toContain(HARBOR_VI)
+    expect(visibleText()).toContain('The ship entered the harbor.')
+    expect(visibleText()).toContain('Con tàu vào cảng.')
+    expect(visibleText()).not.toContain('che giấu')
+    expect(visibleText()).not.toContain('They harbor fugitives.')
+
+    await click(NEXT)
+    await flip('set sail')
+    await click(START_QUIZ)
+    await click(option(HARBOR_VI))
+
+    expect(visibleText(popup())).toContain(HARBOR_VI)
+    expect(visibleText(popup())).not.toContain('che giấu')
+  })
   it('shows only the front until the card is clicked', async () => {
     await openStep()
 

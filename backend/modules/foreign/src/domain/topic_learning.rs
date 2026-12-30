@@ -239,6 +239,15 @@ pub fn streak(days: &[i64], today: i64) -> Streak {
     streak
 }
 
+/// Flashcards and quiz feedback share the first sense used by the quiz.
+pub fn step_reveal(entry: &Value) -> Value {
+    let mut reveal = games::reveal(entry);
+    if let Some(meanings) = reveal["meanings"].as_array_mut() {
+        meanings.truncate(1);
+    }
+    reveal
+}
+
 /// The parts of an item a quiz can ask about.
 #[derive(Clone, Debug)]
 pub struct Card {
@@ -260,7 +269,7 @@ impl Card {
             topic: placement(entry).map(|p| p.topic),
             word: text(&entry["word"]),
             meaning,
-            reveal: games::reveal(entry),
+            reveal: step_reveal(entry),
         }
     }
 }
@@ -355,4 +364,42 @@ fn question(index: usize, card: Card, pool: &[Card]) -> Option<Question> {
         chosen: None,
         reveal: card.reveal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn step_card_and_quiz_share_one_sense() {
+        let entry = json!({
+            "word": "harbor",
+            "meanings": [
+                {"partOfSpeech": "noun", "definitions": [
+                    {"definition": "a sheltered place for ships", "definition_vi": "bến cảng",
+                     "example": "The ship entered the harbor."},
+                    {"definition": "a refuge", "definition_vi": "nơi trú ẩn"}
+                ]},
+                {"partOfSpeech": "verb", "definitions": [
+                    {"definition": "to hide someone", "definition_vi": "che giấu"}
+                ]}
+            ]
+        });
+        let key = ItemKey {
+            kind: ItemKind::Word,
+            id: 1,
+        };
+        let card = Card::new(key, &entry);
+        assert_eq!(card.meaning, "bến cảng");
+        assert_eq!(card.reveal, step_reveal(&entry));
+        let meanings = card.reveal["meanings"].as_array().unwrap();
+        assert_eq!(meanings.len(), 1);
+        assert_eq!(meanings[0]["definition_vi"], card.meaning);
+        assert_eq!(meanings[0]["example"], "The ship entered the harbor.");
+        assert_eq!(
+            games::reveal(&entry)["meanings"].as_array().unwrap().len(),
+            3
+        );
+    }
 }

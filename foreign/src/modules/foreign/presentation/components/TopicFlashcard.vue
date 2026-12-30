@@ -6,12 +6,12 @@ import {
   playPronunciation,
 } from '../../../../legacy/infrastructure/pronunciation'
 import type { StepItem } from '../../domain/topic-learning'
-import { sensesOf } from '../../domain/topic-step'
+import { senseOf } from '../../domain/topic-step'
 
 const props = defineProps<{ item: StepItem; flipped: boolean }>()
 const emit = defineEmits<{ flip: [] }>()
 
-const senses = computed(() => sensesOf(props.item.reveal))
+const sense = computed(() => senseOf(props.item.reveal))
 
 function pronounce(): void {
   const { word, audio_url } = props.item.reveal
@@ -43,7 +43,7 @@ function pronounce(): void {
         <span class="muted hint">Tap to see the meaning</span>
       </span>
       <span v-else class="face">
-        <span v-for="(sense, index) in senses" :key="index" class="sense">
+        <span class="sense">
           <span v-if="sense.partOfSpeech" class="muted">{{
             sense.partOfSpeech
           }}</span>

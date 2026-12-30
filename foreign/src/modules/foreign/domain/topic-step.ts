@@ -9,26 +9,21 @@ export interface Sense {
   translation: string
 }
 
-/** Meanings of a card, Vietnamese definition first and English as fallback. */
-export function sensesOf(reveal: Reveal): Sense[] {
-  const meanings = reveal.meanings?.length
-    ? reveal.meanings
-    : [
-        {
-          definition: reveal.definition ?? '',
-          part_of_speech: reveal.part_of_speech ?? null,
-        },
-      ]
-  return meanings.map((meaning) => {
-    const example =
-      [meaning.example, ...(meaning.examples ?? [])].find((value) =>
-        value?.trim(),
-      ) ?? ''
-    return {
-      partOfSpeech: meaning.part_of_speech ?? '',
-      definition: meaning.definition_vi?.trim() || meaning.definition,
-      example,
-      translation: meaning.example_translations?.[example] ?? '',
-    }
-  })
+/** Use the same first sense as the step quiz, preferring Vietnamese. */
+export function senseOf(reveal: Reveal): Sense {
+  const meaning = reveal.meanings?.[0]
+  const example =
+    [meaning?.example, ...(meaning?.examples ?? [])].find((value) =>
+      value?.trim(),
+    ) ?? ''
+  return {
+    partOfSpeech: meaning?.part_of_speech ?? reveal.part_of_speech ?? '',
+    definition:
+      meaning?.definition_vi?.trim() ||
+      meaning?.definition?.trim() ||
+      reveal.definition?.trim() ||
+      '',
+    example,
+    translation: meaning?.example_translations?.[example] ?? '',
+  }
 }

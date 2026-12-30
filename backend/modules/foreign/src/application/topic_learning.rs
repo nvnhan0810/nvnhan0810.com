@@ -211,7 +211,7 @@ pub async fn step(pool: &PgPool, owner: Uuid, slug: &str, id: i64) -> Result<Val
         .iter()
         .filter_map(|key| {
             let entry = entries.get(key)?;
-            Some(json!({"kind": key.kind, "id": key.id, "reveal": games::reveal(entry)}))
+            Some(json!({"kind": key.kind, "id": key.id, "reveal": rules::step_reveal(entry)}))
         })
         .collect();
     Ok(json!({
