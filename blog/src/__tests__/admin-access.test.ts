@@ -14,11 +14,9 @@ afterEach(() => {
 });
 
 describe("admin access", () => {
-  it("routes signed-out visitors to login and starts PKCE on sign-in", async () => {
+  it("starts SSO with PKCE for signed-out visitors", async () => {
     createFakeApi({ ...signedOutIdentity }).install();
-    const { assign, router, wrapper } = await mountBlog("/admin");
-    expect(router.currentRoute.value.path).toBe("/login");
-    await wrapper.get("section button.primary").trigger("click");
+    const { assign } = await mountBlog("/admin");
     await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     const url = new URL(assign.mock.calls[0][0]);
     expect(url.origin + url.pathname).toBe(
@@ -58,24 +56,23 @@ describe("admin access", () => {
     );
   });
 
-  it("on 401 refreshes the token once, then redirects to login", async () => {
+  it("on 401 refreshes the token once, then redirects to SSO", async () => {
     const api = createFakeApi({
       ...signedInIdentity(),
-      "POST /auth/sso/revoke": { status: 204 },
       "GET /admin/posts": { status: 401, body: { error: "invalid_token" } },
     });
     api.install();
-    const { router } = await mountBlog("/admin");
-    await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe("/login"),
-    );
+    const { assign } = await mountBlog("/admin");
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    await settle();
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls[0][0]).toContain("/auth/sso/authorize");
     expect(api.calls.map((call) => call.path)).toEqual([
       "/auth/sso/token",
       "/auth/me",
       "/admin/posts",
       "/auth/sso/token",
       "/admin/posts",
-      "/auth/sso/revoke",
     ]);
   });
 });
