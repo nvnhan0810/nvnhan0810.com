@@ -1,5 +1,14 @@
-use super::routes::ForeignState;
-use crate::{domain::dictionary::Entry, infrastructure::vocabulary};
+use super::{
+    media::{bad, missing},
+    routes::ForeignState,
+};
+use crate::{
+    domain::{
+        dictionary::Entry,
+        topics::{LEVELS, TOPICS},
+    },
+    infrastructure::vocabulary::{self, Classification, Kind},
+};
 use axum::{
     Json,
     extract::{Query, State},
@@ -82,4 +91,64 @@ pub async fn list(
         None
     };
     Ok(Json(json!({"items":rows,"next_cursor":next})))
+}
+#[derive(Deserialize)]
+pub struct UnclassifiedQuery {
+    pub limit: Option<i64>,
+}
+pub async fn unclassified(
+    State(state): State<ForeignState>,
+    headers: HeaderMap,
+    Query(query): Query<UnclassifiedQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let owner = user(&state, &headers).await?;
+    let limit = query.limit.unwrap_or(50).clamp(1, 100);
+    let items = vocabulary::unclassified(&state.pool, owner, limit)
+        .await
+        .map_err(internal)?;
+    let total = items.first().map_or(0, |item| item.total);
+    Ok(Json(json!({"items":items,"total":total})))
+}
+fn classifications(body: &Value) -> Result<Vec<Classification>, ApiError> {
+    let rows = body["items"]
+        .as_array()
+        .filter(|rows| (1..=100).contains(&rows.len()))
+        .ok_or_else(|| bad("invalid_items"))?;
+    let label = |value: &Value, allowed: &[&str], error: &str| {
+        value
+            .as_str()
+            .filter(|label| allowed.contains(label))
+            .map(str::to_owned)
+            .ok_or_else(|| bad(error))
+    };
+    rows.iter()
+        .map(|row| {
+            let kind = match row["kind"].as_str() {
+                Some("word") => Kind::Word,
+                Some("phrase") => Kind::Phrase,
+                _ => return Err(bad("invalid_items")),
+            };
+            Ok(Classification {
+                kind,
+                id: row["id"].as_i64().ok_or_else(|| bad("invalid_items"))?,
+                topic: label(&row["topic"], &TOPICS, "invalid_topic")?,
+                level: label(&row["level"], &LEVELS, "invalid_level")?,
+            })
+        })
+        .collect()
+}
+pub async fn classify(
+    State(state): State<ForeignState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let owner = user(&state, &headers).await?;
+    let items = classifications(&body)?;
+    if !vocabulary::classify(&state.pool, owner, &items)
+        .await
+        .map_err(internal)?
+    {
+        return Err(missing());
+    }
+    Ok(Json(json!({"updated":items.len()})))
 }
