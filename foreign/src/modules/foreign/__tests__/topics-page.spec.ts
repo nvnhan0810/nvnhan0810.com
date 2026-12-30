@@ -72,12 +72,17 @@ describe('/topics', () => {
   it('shows the current streak, longest streak, and total points', async () => {
     const wrapper = await mountTopics()
     expect(getTopics).toHaveBeenCalledTimes(1)
-    for (const value of [
-      summary.streak.current,
-      summary.streak.longest,
-      summary.points,
-    ]) {
-      expect(wrapper.text()).toMatch(new RegExp(`\\b${value}\\b`))
+    const expectedStats = [
+      ['Current streak', `${summary.streak.current} days`],
+      ['Longest streak', `${summary.streak.longest} days`],
+      ['Total points', String(summary.points)],
+    ]
+    const labels = wrapper.findAll('dl dt')
+    for (const [label, value] of expectedStats) {
+      const term = labels.find((term) => term.text() === label)
+      const definition = term?.element.nextElementSibling
+      expect(definition?.tagName, label).toBe('DD')
+      expect(definition?.textContent?.trim(), label).toBe(value)
     }
   })
 
