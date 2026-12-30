@@ -4,12 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { Save, ArrowLeft } from "lucide-vue-next";
 import { adminBlog } from "../../app/services";
 import { savePost, ValidationFailure } from "../../application/use-cases";
-import {
-  FieldError,
-  Limits,
-  PostStatus,
-  Visibility,
-} from "../../domain/constants";
+import { FieldError, PostStatus, Visibility } from "../../domain/constants";
 import { emptyPostInput, normalizeTags } from "../../domain/post";
 import { ApiError } from "../../infrastructure/transport";
 import { useAdminErrors } from "../admin-errors";
@@ -88,30 +83,38 @@ async function submit(): Promise<void> {
     <p v-else-if="loading" class="muted" role="status">Loading…</p>
     <form v-else class="card form" novalidate @submit.prevent="submit">
       <h1>{{ id ? "Edit post" : "New post" }}</h1>
-      <label
-        >Title
-        <input v-model="form.title" :maxlength="Limits.TitleMax + 50" />
+      <div class="field">
+        <label for="title">Title</label>
+        <input id="title" v-model="form.title" type="text" />
         <span v-if="errorText('title')" class="error">{{
           errorText("title")
-        }}</span></label
-      >
-      <label
-        >Short description
-        <textarea v-model="form.short_description" rows="2" />
+        }}</span>
+      </div>
+      <div class="field">
+        <label for="short_description">Short description</label>
+        <textarea
+          id="short_description"
+          v-model="form.short_description"
+          rows="2"
+        />
         <span v-if="errorText('short_description')" class="error">{{
           errorText("short_description")
-        }}</span></label
-      >
-      <label
-        >Body
-        <textarea v-model="form.body" rows="12" />
+        }}</span>
+      </div>
+      <div class="field">
+        <label for="body">Body</label>
+        <textarea id="body" v-model="form.body" rows="12" />
         <span v-if="errorText('body')" class="error">{{
           errorText("body")
-        }}</span></label
-      >
-      <label
-        >Tags (comma-separated)
-        <input v-model="tagsText" />
+        }}</span>
+      </div>
+      <div class="field">
+        <label for="tags">Tags</label>
+        <input
+          id="tags"
+          placeholder="Comma-separated tags"
+          v-model="tagsText"
+        />
         <span class="chips"
           ><span v-for="tag in tags" :key="tag" class="chip"
             >#{{ tag }}</span
@@ -119,8 +122,8 @@ async function submit(): Promise<void> {
         >
         <span v-if="errorText('tags')" class="error">{{
           errorText("tags")
-        }}</span></label
-      >
+        }}</span>
+      </div>
       <fieldset>
         <legend>Visibility</legend>
         <label class="inline"

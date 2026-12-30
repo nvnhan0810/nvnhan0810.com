@@ -250,6 +250,7 @@ a {
   max-width: 480px;
   margin: 48px auto;
 }
+.form .field,
 .form label {
   display: flex;
   flex-direction: column;

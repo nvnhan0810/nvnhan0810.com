@@ -20,8 +20,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function fieldErrors(data: unknown): Record<string, string> {
   if (!isRecord(data) || !isRecord(data.errors)) return {};
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(data.errors))
+  for (const [key, value] of Object.entries(data.errors)) {
     if (typeof value === "string") out[key] = value;
+    else if (Array.isArray(value))
+      out[key] = value
+        .filter((item: unknown) => typeof item === "string")
+        .join(" ");
+  }
   return out;
 }
 

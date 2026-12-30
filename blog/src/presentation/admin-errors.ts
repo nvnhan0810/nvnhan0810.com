@@ -39,7 +39,11 @@ export function useAdminErrors(): AdminErrorState {
         error.status === HttpStatus.Unauthorized ||
         error.code === ErrorCode.InvalidGrant
       ) {
-        await logoutAndLogin(router);
+        try {
+          await session.login();
+        } catch (e) {
+          message.value = errorMessage(e);
+        }
         return;
       }
     }

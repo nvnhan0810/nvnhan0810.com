@@ -63,21 +63,25 @@ export function toPostPayload(input: PostInput): PostInput {
 }
 
 export type ShareState =
-  | { kind: "none" }
-  | { kind: "active"; minutesLeft: number }
-  | { kind: "expired" };
+  { kind: "none" } | { kind: "active"; duration: string } | { kind: "expired" };
 
-export function shareState(share: ShareInfo | null, now: number): ShareState {
+export function shareState(
+  share: ShareInfo | null,
+  now: number | Date,
+): ShareState {
   if (!share) return { kind: "none" };
-  const remaining = Date.parse(share.expires_at) - now;
+  const remaining = Date.parse(share.expires_at) - now.valueOf();
   if (share.expired || !(remaining > 0)) return { kind: "expired" };
-  return { kind: "active", minutesLeft: Math.ceil(remaining / MS_PER_MINUTE) };
+  return {
+    kind: "active",
+    duration: formatDuration(Math.ceil(remaining / MS_PER_MINUTE)),
+  };
 }
 
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / MINUTES_PER_HOUR);
   const rest = minutes % MINUTES_PER_HOUR;
-  return `${hours}h ${rest}m`;
+  return hours === 0 ? `${rest}m` : `${hours}h ${rest}m`;
 }
 
 export const BadgeKind = {

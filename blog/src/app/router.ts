@@ -1,3 +1,4 @@
+import PostForm from "../presentation/pages/PostForm.vue";
 import { createRouter, type Router, type RouterHistory } from "vue-router";
 import { session } from "./services";
 
@@ -59,13 +60,13 @@ export function createBlogRouter(history: RouterHistory): Router {
         path: "/admin/posts/new",
         name: RouteName.AdminNew,
         meta: { requiresAuth: true },
-        component: () => import("../presentation/pages/PostForm.vue"),
+        component: PostForm,
       },
       {
         path: "/admin/posts/:id/edit",
         name: RouteName.AdminEdit,
         meta: { requiresAuth: true },
-        component: () => import("../presentation/pages/PostForm.vue"),
+        component: PostForm,
       },
       { path: "/:pathMatch(.*)*", redirect: "/" },
     ],
@@ -82,7 +83,17 @@ export function createBlogRouter(history: RouterHistory): Router {
       }
     })();
     await ready;
-    if (to.meta.requiresAuth && !session.state.user) return "/login";
+    if (to.meta.requiresAuth && !session.state.user) {
+      if (!authError.message && !session.state.busy) {
+        try {
+          await session.login();
+        } catch (e) {
+          authError.message =
+            e instanceof Error ? e.message : UNABLE_TO_SIGN_IN;
+        }
+      }
+      return "/login";
+    }
     if (session.state.user && to.name === RouteName.Login) return "/admin";
     if (session.state.user && to.name === RouteName.Callback) return "/admin";
   });

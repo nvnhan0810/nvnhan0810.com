@@ -5,6 +5,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: "jsdom",
+      maxWorkers: 2,
       setupFiles: ["./src/__tests__/setup.ts"],
     },
   }),

@@ -14,13 +14,7 @@ import { createShare } from "../../application/use-cases";
 import { ValidationFailure } from "../../application/use-cases";
 import { Limits, Visibility } from "../../domain/constants";
 import type { AdminPost } from "../../domain/models";
-import {
-  BadgeKind,
-  badgeKind,
-  formatDuration,
-  shareLink,
-  shareState,
-} from "../../domain/post";
+import { BadgeKind, badgeKind, shareLink, shareState } from "../../domain/post";
 import { useAdminErrors } from "../admin-errors";
 import { formatDate } from "../format";
 import AccessDenied from "../components/AccessDenied.vue";
@@ -32,6 +26,7 @@ const CONFIRM_DELETE = "Delete this post? This cannot be undone.";
 const posts = ref<AdminPost[]>([]);
 const loading = ref(true);
 const now = ref(Date.now());
+const sharing = ref<string | null>(null);
 const ttl = reactive<Record<string, number>>({});
 const rowErrors = reactive<Record<string, string>>({});
 const copied = ref("");
@@ -69,6 +64,7 @@ async function share(post: AdminPost): Promise<void> {
       post.id,
       ttl[post.id] ?? Limits.TtlDefaultMinutes,
     );
+    sharing.value = null;
     replace(await adminBlog.get(post.id));
     now.value = Date.now();
   } catch (e) {
@@ -111,8 +107,7 @@ function badgeLabel(post: AdminPost): string[] {
 }
 function shareLabel(post: AdminPost): string {
   const state = shareState(post.share, now.value);
-  if (state.kind === "active")
-    return `Share expires in ${formatDuration(state.minutesLeft)}`;
+  if (state.kind === "active") return `Share expires in ${state.duration}`;
   return state.kind === "expired" ? "Share expired" : "";
 }
 onMounted(() => {
@@ -176,21 +171,27 @@ onBeforeUnmount(() => clearInterval(timer));
             </button>
           </div>
           <div v-if="post.visibility === Visibility.Private" class="share">
-            <label
-              >Minutes
-              <input
-                v-model.number="ttl[post.id]"
-                type="number"
-                :min="Limits.TtlMinMinutes"
-                :max="Limits.TtlMaxMinutes"
-                :aria-label="`Share TTL in minutes for ${post.title}`"
-            /></label>
-            <button @click="share(post)">
+            <button v-if="sharing !== post.id" @click="sharing = post.id">
               <LinkIcon :size="14" />{{
-                post.share ? "Renew share link" : "Create share link"
-              }}
-            </button>
-            <template v-if="post.share">
+                post.share ? "Renew share link" : "Share"
+              }}</button
+            ><template v-else
+              ><label
+                >Minutes
+                <input
+                  v-model.number="ttl[post.id]"
+                  type="number"
+                  :min="Limits.TtlMinMinutes"
+                  :max="Limits.TtlMaxMinutes"
+                  :aria-label="`Share TTL in minutes for ${post.title}`"
+              /></label>
+              <button @click="share(post)">
+                <LinkIcon :size="14" />{{
+                  post.share ? "Confirm renewal" : "Create link"
+                }}
+              </button>
+              <button @click="sharing = null">Cancel</button></template
+            ><template v-if="post.share">
               <button @click="copy(post.share.token)">
                 <Copy :size="14" />{{
                   copied === post.share.token ? "Copied" : "Copy link"
