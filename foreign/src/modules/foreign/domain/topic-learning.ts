@@ -72,7 +72,8 @@ export interface StepAttempt {
 
 export interface AnswerResult {
   correct: boolean
-  correct_option: string
+  /** Index into the question options. */
+  correct_option: number
   reveal: Reveal
   answered: number
   total: number
