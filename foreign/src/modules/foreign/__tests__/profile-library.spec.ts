@@ -7,6 +7,7 @@ import Phrases from '../../../legacy/presentation/Pages/Phrases/Index.vue'
 import Profile from '../../../legacy/presentation/Pages/Profile/Show.vue'
 import Vocab from '../../../legacy/presentation/Pages/Vocab/Index.vue'
 import VocabShow from '../../../legacy/presentation/Pages/Vocab/Show.vue'
+import ClassifyWordsPage from '../presentation/pages/ClassifyWordsPage.vue'
 
 const route = vi.hoisted(() => ({
   path: '/lookup',
@@ -111,6 +112,29 @@ describe('main navigation', () => {
     expect(wrapper.text()).not.toContain('Vocabulary')
     expect(wrapper.text()).not.toContain('Phrases')
     wrapper.unmount()
+  })
+
+  it.each(['/topics', '/topics/food', '/topics/classify'])(
+    'marks Topics active on %s',
+    async (path) => {
+      setPath(path)
+      const wrapper = mount(AppLayout, { global: layoutGlobal })
+      try {
+        await flushPromises()
+        const topics = navLink(wrapper, 'Topics')
+        expect(topics.attributes('href')).toBe('/topics')
+        expect(topics.classes()).toContain('active')
+        expect(topics.attributes('aria-current')).toBe('page')
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
+
+  it('resolves the classification URL to the classification page', () => {
+    const resolved = router.resolve('/topics/classify')
+    expect(resolved.params).toEqual({})
+    expect(resolved.matched.at(-1)?.components?.default).toBe(ClassifyWordsPage)
   })
 
   it.each(['/profile', '/vocab', '/vocab/12', '/phrases'])(
