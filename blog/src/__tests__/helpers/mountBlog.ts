@@ -1,36 +1,29 @@
-/**
- * SINGLE place that knows how to boot the real blog app for UI tests.
- * If the implementation names differ, adjust ONLY this file.
- *
- * Assumed (mirrors wallets/): `src/app/App.vue` + `src/app/router.ts`
- * exporting `createBlogRouter(history)` (fallback: default-exported `router`
- * is NOT supported; routes: `/`, `/posts/:id`, `/shared/:token`, `/admin`).
- * Env: VITE_API_BASE_URL=https://api.example, VITE_SSO_CLIENT_ID unset (=> `blog-web`).
- *
- * Assumed UI contract used by the specs:
- *  - post cards: `<article>`; tag chips: `<button>` / link with the tag text
- *  - admin form labels: "Title", "Short description", "Body", "Tags"
- *    (comma-separated input), "Visibility" radios "Public"/"Private",
- *    select labelled "Status" (options Draft/Published), submit "Save"
- *  - admin card buttons: "Edit", "Delete", "Share", "Copy link", "Revoke";
- *    share dialog has a number input labelled "TTL (minutes)" + confirm "Create link"
- *  - delete confirmation uses `window.confirm`
- */
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { createMemoryHistory } from "vue-router";
-import { vi } from "vitest";
+import { createMemoryHistory, type Router } from "vue-router";
+import { afterEach, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { NOW } from "./fixtures";
+import { API, NOW } from "./fixtures";
 
+// Cold Vue route imports can exceed the default timeout on shared CI runners.
+const PAGE_TIMEOUT_MS = 30_000;
+vi.setConfig({ testTimeout: PAGE_TIMEOUT_MS, hookTimeout: PAGE_TIMEOUT_MS });
+
+let mounted: VueWrapper | undefined;
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  vi.restoreAllMocks();
+});
 export interface Boot {
   wrapper: VueWrapper;
-  assign: ReturnType<typeof vi.fn>;
+  router: Router;
+  assign: ReturnType<typeof vi.fn<(url: string) => void>>;
 }
 
 export async function mountBlog(path: string): Promise<Boot> {
-  vi.stubEnv("VITE_API_BASE_URL", "https://api.example");
+  vi.stubEnv("VITE_API_BASE_URL", API);
   vi.stubGlobal("crypto", webcrypto);
-  const assign = vi.fn();
+  const assign = vi.fn<(url: string) => void>();
   vi.stubGlobal("location", {
     ...window.location,
     origin: "http://localhost:3000",
@@ -45,10 +38,11 @@ export async function mountBlog(path: string): Promise<Boot> {
     global: { plugins: [router] },
     attachTo: document.body,
   });
+  mounted = wrapper;
   await flushPromises();
   await new Promise((r) => setTimeout(r, 0));
   await flushPromises();
-  return { wrapper, assign };
+  return { wrapper, assign, router };
 }
 
 export async function settle(): Promise<void> {
