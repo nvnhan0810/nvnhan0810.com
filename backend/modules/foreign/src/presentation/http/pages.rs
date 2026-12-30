@@ -5,6 +5,7 @@ use super::{
     vocabulary::{ApiError, internal, user},
 };
 use crate::{
+    application::vocabulary::{optional_label, validate},
     domain::{
         dictionary::{Entry, normalize_word},
         games,
@@ -322,7 +323,9 @@ pub async fn action(
             json!({"word":data["word"],"phonetic":data["phonetic"],"examples":data["examples"].as_array().cloned().unwrap_or_default(),"example_translations":data["example_translations"].as_object().cloned().unwrap_or_default(),"synonyms":data["synonyms"].as_array().cloned().unwrap_or_default(),"antonyms":data["antonyms"].as_array().cloned().unwrap_or_default(),"meanings":meanings}),
         )
         .map_err(|_| bad("Invalid word"))?;
-        crate::application::vocabulary::validate(&mut entry).map_err(bad)?;
+        entry.topic = optional_label(&data["topic"], "invalid_topic").map_err(bad)?;
+        entry.level = optional_label(&data["level"], "invalid_level").map_err(bad)?;
+        validate(&mut entry).map_err(bad)?;
         let existing: Option<Value> =
             sqlx::query_scalar("SELECT payload FROM foreign_dictionary_entries WHERE word=$1")
                 .bind(&entry.word)
@@ -346,13 +349,14 @@ pub async fn action(
             entry.phonetics =
                 serde_json::from_value(existing["phonetics"].clone()).unwrap_or_default();
         }
-        crate::application::vocabulary::validate(&mut entry).map_err(bad)?;
+        validate(&mut entry).map_err(bad)?;
 
         let mut tx = state.pool.begin().await.map_err(internal)?;
         let id = vocabulary::save_tx(&mut tx, owner, &entry)
             .await
             .map_err(internal)?;
-        sqlx::query("UPDATE foreign_vocabularies SET entry_override=$3,updated_at=now() WHERE id=$1 AND user_id=$2").bind(id).bind(owner).bind(serde_json::to_value(&entry).map_err(|_|bad("Invalid entry"))?).execute(&mut *tx).await.map_err(internal)?;
+        // A missing topic or level keeps the one currently in effect for this user.
+        sqlx::query("UPDATE foreign_vocabularies v SET entry_override=jsonb_strip_nulls(jsonb_build_object('topic',COALESCE(v.entry_override,e.payload)->'topic','level',COALESCE(v.entry_override,e.payload)->'level')) || $3,updated_at=now() FROM foreign_dictionary_entries e WHERE e.id=v.dictionary_entry_id AND v.id=$1 AND v.user_id=$2").bind(id).bind(owner).bind(serde_json::to_value(&entry).map_err(|_|bad("Invalid entry"))?).execute(&mut *tx).await.map_err(internal)?;
         if let Some(phrases) = phrase_entries {
             sqlx::query("DELETE FROM foreign_word_phrases WHERE vocabulary_id=$1")
                 .bind(id)

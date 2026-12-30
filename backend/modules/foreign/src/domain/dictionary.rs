@@ -16,6 +16,10 @@ pub struct Entry {
     #[serde(default)]
     pub antonyms: Vec<String>,
     pub meanings: Vec<Meaning>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Phonetic {

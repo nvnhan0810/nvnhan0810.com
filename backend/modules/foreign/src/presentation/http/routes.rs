@@ -52,6 +52,14 @@ pub(crate) fn build_routes(
             "/vocabularies",
             get(super::vocabulary::list).post(super::vocabulary::save),
         )
+        .route(
+            "/vocabularies/unclassified",
+            get(super::vocabulary::unclassified),
+        )
+        .route(
+            "/vocabularies/classify",
+            axum::routing::post(super::vocabulary::classify),
+        )
         .with_state(ForeignState {
             dictionary: Dictionary::new(),
             youtube,
