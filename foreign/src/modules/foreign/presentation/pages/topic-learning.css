@@ -1,0 +1,46 @@
+.topic-learning,
+.topic-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.topic-panel {
+  padding: 1rem;
+}
+
+.topic-panel h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.topic-panel p {
+  margin: 0;
+}
+
+.topic-panel .btn {
+  justify-self: start;
+}
+
+.topic-panel progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.topic-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.topic-link:hover {
+  border-color: var(--primary);
+}
+
+.topic-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.review-label {
+  font-weight: 700;
+}

@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Headphones,
   Languages,
+  Layers,
 } from 'lucide-vue-next'
 import type { PropType } from 'vue'
 import { appPath } from '@/path'
@@ -43,6 +44,13 @@ const nav = [
     label: 'Lookup',
     icon: BookOpen,
     match: (u: string) => u.startsWith(appPath(RoutePath.lookup)),
+  },
+  {
+    href: appPath(RoutePath.topics),
+    label: 'Topics',
+    icon: Layers,
+    match: (u: string) =>
+      u === RoutePath.topics || u.startsWith(`${RoutePath.topics}/`),
   },
   {
     href: appPath(RoutePath.media),

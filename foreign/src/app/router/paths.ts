@@ -15,6 +15,8 @@ export enum RoutePath {
   hangman = '/puzzle/hangman',
   wordSearch = '/puzzle/word-search',
   channels = '/youtube/channels',
+  topics = '/topics',
+  topicDetail = '/topics/:topic',
   classify = '/topics/classify',
   media = '/media',
   mediaDetail = '/media/:id',
