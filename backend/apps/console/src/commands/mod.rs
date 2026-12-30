@@ -15,3 +15,4 @@ pub mod retry_failed;
 pub mod todo_agent_sweep;
 
 pub mod foreign_exams;
+pub mod foreign_enrichment;

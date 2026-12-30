@@ -225,6 +225,35 @@ Run migration `20261105000001_vocabulary_memory` before starting the updated API
 It adds `foreign_vocabulary_memory`, tied to the owner's saved vocabulary with
 cascade deletion; existing words start unrated. No existing migration is changed.
 
+## Vocabulary enrichment (`foreign:enrich-vocabulary`)
+
+Run from `backend` with the usual `DB_*` configuration and a logged-in `agy` CLI on PATH.
+
+```sh
+# Preview up to 50 incomplete words without AI calls or database writes
+cargo run --locked -p console --bin console -- foreign:enrich-vocabulary --dry-run --limit 50
+
+# Process a small batch first
+cargo run --locked -p console --bin console -- foreign:enrich-vocabulary --batch-size 5 --limit 5
+
+# Process all remaining incomplete entries, 20 words per AI call by default
+cargo run --locked -p console --bin console -- foreign:enrich-vocabulary
+```
+
+`--batch-size` accepts 1–50 words. `--limit` caps the total number of selected words.
+The command selects shared `foreign_dictionary_entries` missing a CEFR level (A1–C2),
+a topic group, or a Vietnamese translation for any nonempty English definition.
+It stores classifications in `metadata.level` and `metadata.group`, and translations in
+`payload.meanings[].definitions[].definition_vi`. Missing, null and blank strings are eligible.
+Existing values, personal `entry_override` data and memory ratings are preserved.
+No migration is required. The current vocabulary API does not expose the metadata fields.
+
+Each batch sends dictionary words, classifications, untranslated definitions and short example
+context to `agy`. The CLI must support `--json-schema` and JSON structured output.
+The command validates IDs, classification values and translation counts before writing a
+batch in a transaction. Concurrently edited entries are skipped. A failed batch stops the
+run and previously committed batches remain saved. Rerun the command to resume.
+
 ## Listening exams
 
 Migration `20261207000001_media_exams` adds `foreign_media.transcript_verified_at`, `foreign_media_exams`,

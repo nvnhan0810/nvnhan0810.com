@@ -1,4 +1,4 @@
-const USAGE: &str = "Usage: console <seed | master-data | queue:work | queue:retry-failed | todo:sweep-agent-leases | foreign:generate-exams [--dry-run] | wallets:auto-pay-due | wallets:process-reminders | wallets:process-periods | wallets:migrate-legacy --source <legacy-path> [--dry-run] [--replace]>\nReads DB_* from environment/.env; run migrations first.";
+const USAGE: &str = "Usage: console <seed | master-data | queue:work | queue:retry-failed | todo:sweep-agent-leases | foreign:generate-exams [--dry-run] | foreign:enrich-vocabulary [--batch-size N] [--limit N] [--dry-run] | wallets:auto-pay-due | wallets:process-reminders | wallets:process-periods | wallets:migrate-legacy --source <legacy-path> [--dry-run] [--replace]>\nReads DB_* from environment/.env; run migrations first.";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -9,6 +9,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         [command, rest @ ..] if command == "foreign:generate-exams" => {
             console::commands::foreign_exams::run(rest).await?
+        }
+        [command, rest @ ..] if command == "foreign:enrich-vocabulary" => {
+            console::commands::foreign_enrichment::run(rest).await?
         }
         [] => println!("{USAGE}"),
         [command] if command == "--help" || command == "-h" => println!("{USAGE}"),
