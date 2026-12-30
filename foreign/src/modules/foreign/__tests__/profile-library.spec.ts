@@ -100,14 +100,14 @@ beforeEach(() => {
 })
 
 describe('main navigation', () => {
-  it('lists Lookup, Listen, Games and Profile in order, without Vocabulary or Phrases', async () => {
+  it('lists Lookup, Topics, Listen, Games and Profile in order, without Vocabulary or Phrases', async () => {
     const wrapper = mount(AppLayout, {
       slots: { default: '<p>content</p>' },
       global: layoutGlobal,
     })
     await flushPromises()
     const labels = wrapper.findAll('.user-nav a').map((item) => item.text())
-    expect(labels).toEqual(['Lookup', 'Listen', 'Games', 'Profile'])
+    expect(labels).toEqual(['Lookup', 'Topics', 'Listen', 'Games', 'Profile'])
     expect(wrapper.text()).not.toContain('Vocabulary')
     expect(wrapper.text()).not.toContain('Phrases')
     wrapper.unmount()
