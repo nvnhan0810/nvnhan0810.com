@@ -1,4 +1,4 @@
-import { BlogSession } from "../application/session";
+import { BlogSession } from "../infrastructure/session";
 import { HttpAdminBlog, HttpPublicBlog } from "../infrastructure/blog-api";
 import { DEFAULT_API_BASE_URL, DEFAULT_SSO_CLIENT_ID } from "./config";
 
