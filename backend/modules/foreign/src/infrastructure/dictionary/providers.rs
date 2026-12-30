@@ -109,6 +109,8 @@ pub(super) fn normalize(source: usize, word: &str, payload: Value) -> Option<Vec
         synonyms: vec![],
         antonyms: vec![],
         meanings,
+        topic: None,
+        level: None,
     }])
 }
 #[cfg(test)]
