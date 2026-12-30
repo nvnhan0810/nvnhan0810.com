@@ -429,7 +429,10 @@ const screenClass = computed(() => ({
       @confirm="confirmExit"
     />
 
-    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle">
+    <div
+      v-if="!puzzle"
+      class="puzzle-screen puzzle-screen-idle word-search-screen"
+    >
       <button
         type="button"
         class="puzzle-close puzzle-exit-floating"
@@ -538,6 +541,13 @@ const screenClass = computed(() => ({
             <p class="word-search-wordlist-label">
               Find {{ foundIds.length }}/{{ words.length }}
             </p>
+            <div class="arcade-progress" aria-hidden="true">
+              <span
+                :style="{
+                  width: `${(foundIds.length / Math.max(1, words.length)) * 100}%`,
+                }"
+              />
+            </div>
             <ul>
               <li
                 v-for="word in words"

@@ -909,12 +909,12 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 .channel-icon-primary {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--study-action, var(--primary));
+  border-color: var(--study-action, var(--primary));
   color: white;
 }
 .channel-icon-primary:hover:not(:disabled) {
-  background: var(--primary);
+  background: var(--study-action, var(--primary));
   color: white;
   filter: brightness(1.08);
 }

@@ -10,7 +10,7 @@ function apply(value: Theme) {
   document.documentElement.style.colorScheme = value
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', value === 'dark' ? '#0f1419' : '#f8f9fa')
+    ?.setAttribute('content', value === 'dark' ? '#111625' : '#f4f6fb')
 }
 
 export function initializeTheme() {

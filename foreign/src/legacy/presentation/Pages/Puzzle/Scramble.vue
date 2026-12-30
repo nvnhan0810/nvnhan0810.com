@@ -179,7 +179,10 @@ const screenClass = computed(() => ({
       @close="exitOpen = false"
       @confirm="confirmExit"
     />
-    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle">
+    <div
+      v-if="!puzzle"
+      class="puzzle-screen puzzle-screen-idle scramble-screen"
+    >
       <button
         type="button"
         class="puzzle-close puzzle-exit-floating"

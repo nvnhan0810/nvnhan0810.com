@@ -118,7 +118,7 @@ onMounted(() => {
           >
             ✕
           </button>
-          <span class="puzzle-topbar-spacer" aria-hidden="true" />
+          <span class="puzzle-topbar-title">Quiz</span>
           <div class="game-score-pill" title="Correct this run / personal best">
             <span class="game-score-current">✓ {{ sessionCorrect }}</span>
             <span class="game-score-sep">·</span>

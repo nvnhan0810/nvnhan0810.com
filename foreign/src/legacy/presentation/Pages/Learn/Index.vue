@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Volume2, Search } from 'lucide-vue-next'
 import { RoutePath } from '../../../../app/router/paths'
 
 import { Head, Link, useForm } from '@/application/navigation'
@@ -643,6 +644,14 @@ const saveButtonLabel = computed((): string => {
       class="lookup-page"
       :class="{ 'lookup-embed': isEmbed, 'lookup-has-save': canSave }"
     >
+      <div
+        v-if="!isEmbed && !activeResult && !suggestions.length"
+        class="study-intro"
+      >
+        <span class="study-monogram" aria-hidden="true">Aa</span>
+        <h2>Explore a word or phrase</h2>
+        <p>Discover meanings, pronunciation and examples in context.</p>
+      </div>
       <form
         class="flc-form-submit lookup-search"
         @submit.prevent="submitSearch"
@@ -654,6 +663,7 @@ const saveButtonLabel = computed((): string => {
               v-model="searchForm.word"
               type="text"
               name="word"
+              aria-label="Word, phrase or sentence"
               class="form-control"
               placeholder="Type or paste a word, phrase or sentence..."
               autocomplete="off"
@@ -687,6 +697,7 @@ const saveButtonLabel = computed((): string => {
           class="btn btn-block"
           :disabled="searchForm.processing"
         >
+          <Search v-if="!isEmbed" :size="18" aria-hidden="true" />
           Look up
         </button>
       </form>
@@ -727,7 +738,7 @@ const saveButtonLabel = computed((): string => {
               aria-label="Pronounce"
               @click="pronounce"
             >
-              🔊
+              <Volume2 :size="20" aria-hidden="true" />
             </button>
           </div>
           <p v-if="activeKind === 'phrase'" class="pos-tag">Phrase / idiom</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Volume2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { Head, Link } from '@/application/navigation'
 import AppLayout from '@/Layouts/AppLayout.vue'
@@ -100,7 +101,7 @@ async function pronounce(item: PhraseEntry) {
                 aria-label="Play pronunciation"
                 @click="pronounce(item)"
               >
-                🔊
+                <Volume2 :size="20" aria-hidden="true" />
               </button>
             </div>
           </div>

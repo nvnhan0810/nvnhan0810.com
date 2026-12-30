@@ -122,7 +122,7 @@ const screenClass = computed(() => ({
       @close="exitOpen = false"
       @confirm="confirmExit"
     />
-    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle">
+    <div v-if="!puzzle" class="puzzle-screen puzzle-screen-idle hangman-screen">
       <button
         type="button"
         class="puzzle-close puzzle-exit-floating"
@@ -258,7 +258,15 @@ const screenClass = computed(() => ({
                 y2="124"
               />
             </svg>
-            <p class="hangman-lives">
+            <p class="hangman-lives" :key="wrongCount" aria-live="polite">
+              <span class="arcade-hearts" aria-hidden="true">
+                <span
+                  v-for="life in maxWrong"
+                  :key="life"
+                  :class="{ 'is-spent': life > maxWrong - wrongCount }"
+                  >♥</span
+                >
+              </span>
               {{ Math.max(0, maxWrong - wrongCount) }} left
             </p>
           </div>

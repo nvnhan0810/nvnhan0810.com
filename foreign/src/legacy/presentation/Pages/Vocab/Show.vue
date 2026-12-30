@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Volume2, EllipsisVertical } from 'lucide-vue-next'
 import { RoutePath } from '../../../../app/router/paths'
 
 import type { PropType } from 'vue'
@@ -73,7 +74,7 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
             aria-label="Pronounce"
             @click="pronounce"
           >
-            🔊
+            <Volume2 :size="20" aria-hidden="true" />
           </button>
           <div class="action-menu">
             <button
@@ -83,7 +84,7 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
               aria-haspopup="true"
               @click.stop="menuOpen = !menuOpen"
             >
-              ⋮
+              <EllipsisVertical :size="20" aria-hidden="true" />
             </button>
             <div class="action-menu-panel" :hidden="!menuOpen">
               <button

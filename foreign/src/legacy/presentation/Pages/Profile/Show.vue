@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Sun, Moon, Monitor, Headphones, CircleHelp } from 'lucide-vue-next'
 import type { PropType } from 'vue'
 import type { HistoryItem, ProfileStats, User } from '@/domain/models'
 import { Head, useForm } from '@/application/navigation'
@@ -34,8 +35,9 @@ function setTheme(choice: string) {
     (choice === 'system' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', dark ? '#1a2332' : '#4361ee')
+  if (meta) meta.setAttribute('content', dark ? '#111625' : '#f4f6fb')
 }
 
 function formatDate(value: string | null) {
@@ -82,23 +84,26 @@ function logout() {
         <button
           type="button"
           :class="{ active: theme === 'light' }"
+          :aria-pressed="theme === 'light'"
           @click="setTheme('light')"
         >
-          ☀️ Light
+          <Sun :size="17" aria-hidden="true" /> Light
         </button>
         <button
           type="button"
           :class="{ active: theme === 'dark' }"
+          :aria-pressed="theme === 'dark'"
           @click="setTheme('dark')"
         >
-          🌙 Dark
+          <Moon :size="17" aria-hidden="true" /> Dark
         </button>
         <button
           type="button"
           :class="{ active: theme === 'system' }"
+          :aria-pressed="theme === 'system'"
           @click="setTheme('system')"
         >
-          💻 System
+          <Monitor :size="17" aria-hidden="true" /> System
         </button>
       </div>
     </div>
@@ -131,7 +136,12 @@ function logout() {
       style="display: flex; align-items: center; gap: 12px"
     >
       <div class="list-item-icon" style="margin: 0">
-        {{ item.kind === 'listening' ? '🎧' : '❓' }}
+        <Headphones
+          v-if="item.kind === 'listening'"
+          :size="20"
+          aria-label="Listening"
+        />
+        <CircleHelp v-else :size="20" aria-label="Quiz" />
       </div>
       <div style="flex: 1; min-width: 0">
         <p class="card-title" style="font-size: 15px">{{ item.title }}</p>

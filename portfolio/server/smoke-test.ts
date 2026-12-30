@@ -88,6 +88,11 @@ for (const production of [true, false]) {
       assert.equal(css.status, 200)
       assert.match(css.headers.get('content-type') ?? '', /text\/css/)
       assert.match(css.headers.get('cache-control') ?? '', /immutable/)
+      const apk = await request('/app.apk', { method: 'HEAD' })
+      assert.equal(apk.status, 200)
+      assert.equal(apk.headers.get('content-type'), 'application/vnd.android.package-archive')
+      assert.match(apk.headers.get('content-disposition') ?? '', /attachment; filename="app\.apk"/)
+      assert.match(apk.headers.get('cache-control') ?? '', /no-cache/)
     }
     console.log(
       `PASS: ${production ? 'production' : 'development'} HTTP SSR, locales, assets, HEAD, redirects, error statuses`,
