@@ -37,7 +37,7 @@ export const topicLearningApi = {
   answerQuestion(
     attemptId: number,
     question: number,
-    option: string,
+    option: number,
   ): Promise<AnswerResult> {
     return foreignRequest(`${ATTEMPTS_ENDPOINT}/${attemptId}/answers`, {
       method: 'POST',
