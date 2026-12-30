@@ -7,7 +7,7 @@ describe("formatDuration", () => {
   it.each([
     [120, "2h 0m"],
     [90, "1h 30m"],
-    [45, "0h 45m"],
+    [45, "45m"],
     [10080, "168h 0m"],
   ])("formats %i minutes", (minutes, expected) => {
     expect(formatDuration(minutes)).toBe(expected);
@@ -21,7 +21,7 @@ describe("shareState", () => {
   it("rounds remaining partial minutes up", () => {
     expect(shareState(activeShare(90), now + 1)).toEqual({
       kind: "active",
-      minutesLeft: 90,
+      duration: "1h 30m",
     });
   });
   it("honors server expiry despite clock skew", () => {

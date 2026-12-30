@@ -36,6 +36,10 @@ const click = async (re: RegExp, root: VueWrapper = wrapper) => {
   await el.trigger("click");
   await settle();
 };
+const openSharePanel = () => click(/^Share$/);
+const setTtl = (minutes: number) =>
+  wrapper.get<HTMLInputElement>('input[type="number"]').setValue(minutes);
+const createLink = () => click(/^Create link$/);
 const privatePost = (share: AdminPost["share"] = null) =>
   adminPost(1, { visibility: "private", status: null, share });
 
@@ -94,7 +98,8 @@ describe("sharing", () => {
   it("uses ttl_minutes 120 by default", async () => {
     await open([privatePost()]);
 
-    await click(/^Create share link$/);
+    await openSharePanel();
+    await createLink();
     const [req] = api.find("POST", "/admin/posts/1/share");
     expect(req.body).toEqual({ ttl_minutes: 120 });
   });
@@ -102,8 +107,9 @@ describe("sharing", () => {
   it.each([0, 10081])("rejects ttl %d on the client", async (ttl) => {
     await open([privatePost()]);
 
-    await wrapper.find<HTMLInputElement>('input[type="number"]').setValue(ttl);
-    await click(/^Create share link$/);
+    await openSharePanel();
+    await setTtl(ttl);
+    await createLink();
     expect(api.find("POST", "/admin/posts/1/share")).toHaveLength(0);
     expect(wrapper.find('[role="alert"], .error, [data-error]').exists()).toBe(
       true,
@@ -113,8 +119,9 @@ describe("sharing", () => {
   it.each([1, 10080])("accepts boundary ttl %d", async (ttl) => {
     await open([privatePost()]);
 
-    await wrapper.find<HTMLInputElement>('input[type="number"]').setValue(ttl);
-    await click(/^Create share link$/);
+    await openSharePanel();
+    await setTtl(ttl);
+    await createLink();
     expect(api.find("POST", "/admin/posts/1/share")[0].body).toEqual({
       ttl_minutes: ttl,
     });
@@ -142,7 +149,8 @@ describe("sharing", () => {
       body: { error: "post_not_private" },
     });
 
-    await click(/^Create share link$/);
+    await openSharePanel();
+    await createLink();
     expect(wrapper.get('[role="alert"]').text()).toBeTruthy();
   });
 });
