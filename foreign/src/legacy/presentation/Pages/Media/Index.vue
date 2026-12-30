@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RoutePath } from '../../../../app/router/paths'
 import { durationLabel } from '../../../../modules/foreign/presentation/duration'
-import { Youtube } from 'lucide-vue-next'
+import { Youtube, EllipsisVertical } from 'lucide-vue-next'
 
 import { apiFetch } from '@/application/navigation'
 import type { PropType } from 'vue'
@@ -248,7 +248,7 @@ onUnmounted(() => {
               aria-haspopup="true"
               @click.stop="openMenuId = openMenuId === item.id ? null : item.id"
             >
-              ⋮
+              <EllipsisVertical :size="20" aria-hidden="true" />
             </button>
             <div class="action-menu-panel" :hidden="openMenuId !== item.id">
               <button

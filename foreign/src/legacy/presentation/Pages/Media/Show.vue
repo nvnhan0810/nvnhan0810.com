@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft } from 'lucide-vue-next'
 import { RoutePath } from '../../../../app/router/paths'
 
 import { appPath } from '@/path'
@@ -269,7 +270,7 @@ function onTranscriptSeek(seconds: number): void {
           :href="appPath(RoutePath.media)"
           class="user-header-back user-header-back--round"
           aria-label="Back"
-          >←</Link
+          ><ArrowLeft :size="20" aria-hidden="true" /></Link
         >
         <div class="media-show-header-main">
           <h1>{{ item.title }}</h1>

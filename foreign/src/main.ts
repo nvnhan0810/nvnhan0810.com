@@ -5,6 +5,7 @@ import './legacy/presentation/styles/reset.css'
 import './legacy/presentation/styles/mobile.css'
 import './legacy/presentation/styles/responsive.css'
 import './legacy/presentation/styles/desktop.css'
+import './legacy/presentation/styles/learning.css'
 import './legacy/presentation/styles/arcade.css'
 import { initializeTheme } from './shared/theme'
 

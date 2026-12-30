@@ -2,6 +2,16 @@
 import { RoutePath } from '../../../app/router/paths'
 
 import { useRoute } from 'vue-router'
+import {
+  ArrowLeft,
+  BookOpen,
+  Bookmark,
+  CircleUserRound,
+  Gamepad2,
+  Headphones,
+  MessagesSquare,
+  Languages,
+} from 'lucide-vue-next'
 import type { PropType } from 'vue'
 import { appPath } from '@/path'
 import { computed, onMounted, onUnmounted, useSlots, watch } from 'vue'
@@ -33,32 +43,32 @@ const nav = [
   {
     href: appPath(RoutePath.lookup),
     label: 'Lookup',
-    icon: '📖',
+    icon: BookOpen,
     match: (u: string) => u.startsWith(appPath(RoutePath.lookup)),
   },
   {
     href: appPath(RoutePath.vocabulary),
     label: 'Vocabulary',
-    icon: '🔖',
+    icon: Bookmark,
     match: (u: string) => u.startsWith(appPath(RoutePath.vocabulary)),
   },
   {
     href: appPath(RoutePath.phrases),
     label: 'Phrases',
-    icon: '💬',
+    icon: MessagesSquare,
     match: (u: string) => u.startsWith(appPath(RoutePath.phrases)),
   },
   {
     href: appPath(RoutePath.media),
     label: 'Listen',
-    icon: '🎧',
+    icon: Headphones,
     match: (u: string) =>
       u.startsWith(appPath(RoutePath.media)) || u === RoutePath.channels,
   },
   {
     href: appPath(RoutePath.games),
     label: 'Games',
-    icon: '🎮',
+    icon: Gamepad2,
     match: (u: string) =>
       u.startsWith(appPath(RoutePath.games)) ||
       u.startsWith(appPath(RoutePath.puzzle)),
@@ -66,7 +76,7 @@ const nav = [
   {
     href: appPath(RoutePath.profile),
     label: 'Profile',
-    icon: '👤',
+    icon: CircleUserRound,
     match: (u: string) => u.startsWith(appPath(RoutePath.profile)),
   },
 ]
@@ -90,8 +100,9 @@ function applyTheme(choice: string | null) {
     (stored === 'system' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', dark ? '#1a2332' : '#4361ee')
+  if (meta) meta.setAttribute('content', dark ? '#111625' : '#f4f6fb')
 }
 
 onMounted(() => {
@@ -139,7 +150,7 @@ onUnmounted(() => {
           :href="backHref"
           class="user-header-back"
           aria-label="Back"
-          >←</Link
+          ><ArrowLeft :size="20" aria-hidden="true" /></Link
         >
         <span v-else class="user-header-spacer" aria-hidden="true" />
         <h1>{{ heading ?? title }}</h1>
@@ -164,13 +175,20 @@ onUnmounted(() => {
     </main>
 
     <nav v-if="!hideNav" class="user-nav" aria-label="Main navigation">
+      <div v-if="!gameScreen && !gameBg" class="study-brand">
+        <span><Languages :size="23" aria-hidden="true" /></span>
+        FLC
+      </div>
       <Link
         v-for="item in nav"
         :key="item.href"
         :href="item.href"
         :class="{ active: item.match(url) }"
+        :aria-current="item.match(url) ? 'page' : undefined"
       >
-        <span class="icon">{{ item.icon }}</span>
+        <span class="icon" aria-hidden="true">
+          <component :is="item.icon" :size="21" :stroke-width="1.9" />
+        </span>
         {{ item.label }}
       </Link>
     </nav>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Volume2, EllipsisVertical } from 'lucide-vue-next'
 import { RoutePath } from '../../../../app/router/paths'
 
 import type { PropType } from 'vue'
@@ -70,6 +71,7 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
         <div class="input-with-clear">
           <input
             id="vocab-search"
+            aria-label="Search saved words"
             v-model="query"
             type="search"
             class="form-control"
@@ -124,7 +126,7 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
                 aria-label="Play pronunciation"
                 @click="pronounce(item.word)"
               >
-                🔊
+                <Volume2 :size="20" aria-hidden="true" />
               </button>
               <div class="action-menu">
                 <button
@@ -136,7 +138,7 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
                     openMenuId = openMenuId === item.id ? null : item.id
                   "
                 >
-                  ⋮
+                  <EllipsisVertical :size="20" aria-hidden="true" />
                 </button>
                 <div class="action-menu-panel" :hidden="openMenuId !== item.id">
                   <button
