@@ -49,8 +49,25 @@ pub async fn unclassified(
     user: Uuid,
     limit: i64,
 ) -> Result<Vec<Unclassified>, sqlx::Error> {
-    sqlx::query_as("SELECT kind,id,word,count(*) OVER() AS total FROM (SELECT 'word' AS kind,v.id,e.word FROM foreign_vocabularies v JOIN foreign_dictionary_entries e ON e.id=v.dictionary_entry_id WHERE v.user_id=$1 AND COALESCE(v.entry_override,e.payload)->>'topic' IS NULL UNION ALL SELECT 'phrase',p.id,p.phrase FROM foreign_phrases p WHERE p.user_id=$1 AND p.payload->>'topic' IS NULL) items ORDER BY kind DESC,id LIMIT $2")
-        .bind(user).bind(limit).fetch_all(pool).await
+    sqlx::query_as(
+        r#"SELECT kind, id, word, count(*) OVER() AS total FROM (
+            SELECT 'word' AS kind, v.id, e.word
+            FROM foreign_vocabularies v
+            JOIN foreign_dictionary_entries e ON e.id = v.dictionary_entry_id
+            WHERE v.user_id = $1
+              AND (COALESCE(v.entry_override, e.payload)->>'topic' = ANY($4::text[])) IS NOT TRUE
+              AND ($3::jsonb ->> btrim(e.metadata->>'group')) IS NULL
+            UNION ALL
+            SELECT 'phrase', p.id, p.phrase FROM foreign_phrases p
+            WHERE p.user_id = $1 AND (p.payload->>'topic' = ANY($4::text[])) IS NOT TRUE
+        ) items ORDER BY kind DESC, id LIMIT $2"#,
+    )
+    .bind(user)
+    .bind(limit)
+    .bind(crate::domain::topics::enrichment_topics())
+    .bind(crate::domain::topics::TOPICS.as_slice())
+    .fetch_all(pool)
+    .await
 }
 pub enum Kind {
     Word,

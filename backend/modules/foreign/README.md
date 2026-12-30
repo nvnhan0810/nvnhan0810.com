@@ -246,7 +246,13 @@ a topic group, or a Vietnamese translation for any nonempty English definition.
 It stores classifications in `metadata.level` and `metadata.group`, and translations in
 `payload.meanings[].definitions[].definition_vi`. Missing, null and blank strings are eligible.
 Existing values, personal `entry_override` data and memory ratings are preserved.
-No migration is required. The current vocabulary API does not expose the metadata fields.
+No migration is required. Topic learning and the unclassified list use the existing
+`metadata.group` as a fallback when a saved word has no valid topic. The 37 dictionary
+groups map to the 12 learning topics. A1/A2 map to easy, B1/B2 to medium and C1/C2
+to hard. An existing valid topic retains its original classification. Unknown groups
+and phrases without a topic remain available for manual classification. Previously
+enriched words are picked up when Topics is opened, without another AI call.
+The vocabulary API does not expose the raw metadata fields.
 
 Each batch sends dictionary words, classifications, untranslated definitions and short example
 context to `agy`. The CLI must support `--json-schema` and JSON structured output.

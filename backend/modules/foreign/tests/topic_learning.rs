@@ -686,6 +686,60 @@ async fn steps_are_chunked_by_level_and_unlock_in_order() {
 }
 
 #[tokio::test]
+async fn enrichment_supplies_missing_topics_without_replacing_manual_classification() {
+    let ctx = setup().await;
+    let owner = ctx.owner;
+    let enriched = ctx.save_word(owner, WORDS[0], None, None).await;
+    let manual = ctx
+        .save_word(owner, WORDS[1], Some("travel"), Some("hard"))
+        .await;
+    ctx.save_word(owner, WORDS[2], None, None).await;
+    ctx.save_phrase(owner, PHRASES[0], None, None).await;
+    assert_eq!(ctx.overview(owner).await["unclassified_count"], 3);
+
+    sqlx::query("UPDATE foreign_dictionary_entries SET metadata=$1 WHERE word IN ($2,$3)")
+        .bind(json!({"group":"Food","level":"A2"}))
+        .bind(WORDS[0])
+        .bind(WORDS[1])
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE foreign_dictionary_entries SET metadata=$1 WHERE word=$2")
+        .bind(json!({"group":"Unknown","level":"C1"}))
+        .bind(WORDS[2])
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+
+    let overview = ctx.overview(owner).await;
+    assert_eq!(overview["unclassified_count"], 2, "{overview}");
+    let remaining = ctx
+        .get_ok(owner, "/vocabularies/unclassified?limit=100")
+        .await;
+    assert_eq!(remaining["total"], 2, "{remaining}");
+    assert_eq!(remaining["items"][0]["word"], WORDS[2]);
+    assert_eq!(remaining["items"][1]["word"], PHRASES[0]);
+
+    let food = ctx.steps(owner, "food").await;
+    assert_eq!(food.len(), 1);
+    assert_eq!(food[0]["level"], "easy");
+    assert_eq!(
+        ctx.card_keys(owner, "food", &id_text(&food[0]["id"])).await,
+        keys(&[enriched])
+    );
+    let travel = ctx.steps(owner, "travel").await;
+    assert_eq!(travel.len(), 1);
+    assert_eq!(travel[0]["level"], "hard");
+    assert_eq!(
+        ctx.card_keys(owner, "travel", &id_text(&travel[0]["id"]))
+            .await,
+        keys(&[manual])
+    );
+    assert_eq!(ctx.overview(ctx.other).await["unclassified_count"], 0);
+    ctx.finish().await;
+}
+
+#[tokio::test]
 async fn missing_level_is_medium_and_missing_topic_is_unclassified() {
     let ctx = setup().await;
     let owner = ctx.owner;

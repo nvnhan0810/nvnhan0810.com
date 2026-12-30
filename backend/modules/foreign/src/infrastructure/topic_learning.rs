@@ -52,10 +52,25 @@ pub async fn lock(connection: &mut PgConnection, owner: Uuid) -> Result<(), sqlx
 /// All words and phrases of the user. Rows are key-share locked so they cannot
 /// be deleted while being assigned to steps.
 pub async fn items(connection: &mut PgConnection, owner: Uuid) -> Result<Vec<Item>, sqlx::Error> {
-    let words: Vec<(i64, Value)> = sqlx::query_as("SELECT v.id, COALESCE(v.entry_override, e.payload) FROM foreign_vocabularies v JOIN foreign_dictionary_entries e ON e.id = v.dictionary_entry_id WHERE v.user_id = $1 ORDER BY v.id FOR KEY SHARE OF v")
-        .bind(owner)
-        .fetch_all(&mut *connection)
-        .await?;
+    let words: Vec<(i64, Value)> = sqlx::query_as(
+        r#"SELECT v.id,
+            CASE WHEN effective.entry->>'topic' = ANY($4::text[]) THEN effective.entry
+                 ELSE effective.entry || jsonb_strip_nulls(jsonb_build_object(
+                     'topic', $2::jsonb ->> btrim(e.metadata->>'group'),
+                     'level', COALESCE(effective.entry->>'level',
+                                       $3::jsonb ->> btrim(e.metadata->>'level'))
+                 )) END
+           FROM foreign_vocabularies v
+           JOIN foreign_dictionary_entries e ON e.id = v.dictionary_entry_id
+           CROSS JOIN LATERAL (SELECT COALESCE(v.entry_override, e.payload) AS entry) effective
+           WHERE v.user_id = $1 ORDER BY v.id FOR KEY SHARE OF v"#,
+    )
+    .bind(owner)
+    .bind(crate::domain::topics::enrichment_topics())
+    .bind(crate::domain::topics::enrichment_levels())
+    .bind(crate::domain::topics::TOPICS.as_slice())
+    .fetch_all(&mut *connection)
+    .await?;
     let phrases: Vec<(i64, Value)> = sqlx::query_as(
         "SELECT id, payload FROM foreign_phrases WHERE user_id = $1 ORDER BY id FOR KEY SHARE",
     )

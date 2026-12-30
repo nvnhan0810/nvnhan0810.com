@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Lock } from 'lucide-vue-next'
+import {
+  BookOpen,
+  Check,
+  Flag,
+  Lock,
+  Play,
+  MountainSnow,
+  Trees,
+  TentTree,
+} from 'lucide-vue-next'
 import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { RoutePath } from '../../../../app/router/paths'
@@ -47,16 +56,46 @@ const title = computed(() =>
         <button type="button" class="btn" @click="load">Try again</button>
       </section>
       <template v-else-if="state.status === 'ready'">
-        <section class="card topic-panel">
-          <p>Topic progress · {{ state.data.progress }}%</p>
-          <progress
-            :max="100"
-            :value="state.data.progress"
-            aria-label="Topic progress"
-          />
+        <section class="journey-summary">
+          <span class="journey-icon"
+            ><Flag :size="30" aria-hidden="true"
+          /></span>
+          <div>
+            <h2>{{ title }} · {{ state.data.steps.length }} steps</h2>
+            <p>Topic progress · {{ state.data.progress }}%</p>
+            <progress
+              :max="100"
+              :value="state.data.progress"
+              aria-label="Topic progress"
+            />
+          </div>
         </section>
-        <ol class="roadmap" role="list">
-          <li v-for="step in state.data.steps" :key="step.id">
+        <p v-if="!state.data.steps.length" class="empty-roadmap">
+          No steps yet. Add words to this topic to start learning.
+        </p>
+        <ol v-else class="roadmap" role="list">
+          <li
+            v-for="(step, index) in state.data.steps"
+            :key="step.id"
+            :class="step.status"
+          >
+            <svg
+              v-if="index < state.data.steps.length - 1"
+              class="trail"
+              viewBox="0 0 100 60"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M 0 0 C 0 34 100 26 100 60" />
+              <path class="trail-dashes" d="M 0 0 C 0 34 100 26 100 60" />
+            </svg>
+            <div class="scenery" aria-hidden="true">
+              <component
+                :is="[Trees, TentTree, MountainSnow][index % 3]"
+                :size="78"
+                :stroke-width="1.4"
+              />
+            </div>
             <component
               :is="step.status === 'locked' ? 'article' : RouterLink"
               :to="
@@ -64,26 +103,36 @@ const title = computed(() =>
                   ? undefined
                   : `${RoutePath.topics}/${state.data.topic}/steps/${step.id}`
               "
-              class="card topic-panel"
-              :class="{ 'topic-link': step.status !== 'locked' }"
+              class="step-card"
+              :aria-current="step.status === 'available' ? 'step' : undefined"
             >
-              <header class="step-heading">
-                <h2>
-                  Step {{ step.number }} · {{ WORD_LEVEL_LABELS[step.level] }}
-                </h2>
-                <span class="step-status">
-                  <Lock
-                    v-if="step.status === 'locked'"
+              <div class="step-tile" aria-hidden="true">
+                <BookOpen :size="42" :stroke-width="1.8" />
+                <span class="step-badge"
+                  ><component
+                    :is="
+                      step.status === 'locked'
+                        ? Lock
+                        : step.status === 'passed'
+                          ? Check
+                          : Play
+                    "
                     :size="16"
-                    aria-hidden="true"
-                  />
-                  {{ STEP_STATUS_LABELS[step.status] }}
-                </span>
-              </header>
-              <p class="muted">{{ step.item_count }} words</p>
+                    :stroke-width="3"
+                /></span>
+              </div>
+              <h2>
+                Step {{ step.number }} · {{ WORD_LEVEL_LABELS[step.level] }}
+              </h2>
               <p>
-                Best score: {{ step.best_score ?? '—' }} · Strength:
-                {{ step.strength }}%
+                {{ step.item_count }} words ·
+                {{ STEP_STATUS_LABELS[step.status] }}
+              </p>
+              <p v-if="step.best_score !== null">
+                Best score: {{ step.best_score }}%
+              </p>
+              <p v-if="step.status !== 'locked'">
+                Strength: {{ step.strength }}%
               </p>
               <progress
                 :max="100"
@@ -104,28 +153,192 @@ const title = computed(() =>
 
 <style scoped src="./topic-learning.css"></style>
 <style scoped>
-.roadmap {
+.topic-learning:has(.journey-summary) {
+  --sky: #162637;
+  --path: #4d638b;
+  --ice: #b0dafb;
+  --cream: #fdf3d3;
+  background: var(--sky);
+  color: #f9fcff;
+  border-radius: 1.4rem;
+  padding: 1.2rem clamp(0.6rem, 3vw, 1.5rem) 2rem;
+  gap: 2rem;
+}
+.journey-summary,
+.roadmap,
+.empty-roadmap {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+}
+.journey-summary {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+.journey-icon,
+.step-tile {
+  display: grid;
+  place-items: center;
+  background: var(--cream);
+  color: #73511e;
+  box-shadow: 0 5px #cda761;
+}
+.journey-icon {
+  width: 3.7rem;
+  height: 3.7rem;
+  border-radius: 1rem;
+}
+.journey-summary h2,
+.step-card h2 {
   margin: 0;
-  padding: 0 0 0 0.75rem;
-  border-inline-start: 2px solid var(--border);
+  font-size: 1.05rem;
+  color: inherit;
+}
+.journey-summary p,
+.step-card p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #c7d9ef;
+}
+.journey-summary p {
+  margin: 0.3rem 0;
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 0.55rem;
+  accent-color: var(--ice);
+}
+.roadmap {
+  padding: 0;
   list-style: none;
 }
-
-.step-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+.roadmap li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56% 44%;
   align-items: center;
-  gap: 0.5rem;
 }
-
-.step-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--muted);
-  font-weight: 600;
+.roadmap li:not(:last-child) {
+  padding-bottom: 3.5rem;
+}
+.roadmap li:nth-child(even) {
+  grid-template-columns: 44% 56%;
+}
+.roadmap li:nth-child(even) .step-card {
+  grid-column: 2;
+}
+.roadmap li:nth-child(even) .scenery {
+  grid-column: 1;
+}
+.trail {
+  position: absolute;
+  width: 44%;
+  left: 28%;
+  bottom: -0.3rem;
+  height: 4.1rem;
+  overflow: visible;
+  fill: none;
+  stroke: var(--path);
+  stroke-width: 13;
+}
+.trail path {
+  vector-effect: non-scaling-stroke;
+}
+.trail-dashes {
+  stroke: #96b2d9;
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+}
+.roadmap li:nth-child(even) .trail {
+  transform: scaleX(-1);
+}
+.scenery {
+  grid-area: 1 / 2;
+  display: grid;
+  justify-items: center;
+  color: #8cb8d5;
+}
+.scenery::after {
+  content: '';
+  width: 75%;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #314964;
+  box-shadow: 0 0.4rem #20364e;
+}
+.step-card {
+  grid-area: 1 / 1;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1.1rem 0.45rem;
+  text-align: center;
+  background: #1e293f;
+  border: 2px solid #394e6c;
+  border-radius: 1.4rem;
+  color: #f9fcff;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.step-tile {
+  position: relative;
+  width: min(6.5rem, 80%);
+  aspect-ratio: 1;
+  border-radius: 24%;
+  margin-bottom: 0.7rem;
+}
+.step-badge {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  width: 1.85rem;
+  height: 1.85rem;
+  background: var(--ice);
+  color: #162637;
+  border: 3px solid #1e293f;
+  border-radius: 50%;
+}
+.available .step-card {
+  border-color: var(--ice);
+  box-shadow: 0 0 0 4px #b0dafb20;
+}
+.passed .step-badge {
+  background: #8de2bf;
+}
+.passed progress {
+  accent-color: #8de2bf;
+}
+.locked .step-tile {
+  background: #b7c6d9;
+  color: #455875;
+  box-shadow: 0 5px #687e9a;
+}
+.locked .step-badge {
+  background: #dae3f0;
+}
+.step-card .review-label {
+  color: #ffda8e;
+}
+a.step-card:hover,
+a.step-card:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 3px;
+}
+@media (max-width: 380px) {
+  .step-card h2 {
+    font-size: 0.92rem;
+  }
+  .step-card p {
+    font-size: 0.76rem;
+  }
+  .scenery svg {
+    width: 70%;
+  }
 }
 </style>
