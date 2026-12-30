@@ -60,6 +60,17 @@ pub(crate) fn build_routes(
             "/vocabularies/classify",
             axum::routing::post(super::vocabulary::classify),
         )
+        .route("/topics", get(super::topics::overview))
+        .route("/topics/{topic}", get(super::topics::topic))
+        .route("/topics/{topic}/steps/{step_id}", get(super::topics::step))
+        .route(
+            "/topics/{topic}/steps/{step_id}/attempts",
+            axum::routing::post(super::topics::start),
+        )
+        .route(
+            "/topic-attempts/{attempt_id}/answers",
+            axum::routing::post(super::topics::answer),
+        )
         .with_state(ForeignState {
             dictionary: Dictionary::new(),
             youtube,
