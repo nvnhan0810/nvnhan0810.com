@@ -25,6 +25,9 @@ git pull origin main
 printf '[deploy] Building backend release...\n'
 cargo build --release --locked --workspace
 
+printf '[deploy] Removing target/debug to free disk space...\n'
+rm -rf -- target/debug
+
 printf '[deploy] Running database migrations...\n'
 cargo run --release --locked --package console --bin migrate -- up
 

@@ -143,8 +143,11 @@ main() {
     if [[ "$dry_run" == true ]]; then
       log 'Working directory: backend'
       print_command cargo build --release --locked --workspace
+      print_command rm -rf -- target/debug
     else
       (cd backend && cargo build --release --locked --workspace)
+      log 'Removing backend/target/debug to free disk space'
+      rm -rf -- backend/target/debug
     fi
   fi
   for app in "${frontend_apps[@]}"; do
