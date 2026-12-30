@@ -31,8 +31,8 @@ const meanings = [
 ]
 const phrase = { word: 'book a room', meanings }
 const entry = { word: 'book', meanings, phrases: [phrase] }
-const wordClassification = { topic: 'education', level: 'easy' }
-const phraseClassification = { topic: 'travel', level: 'medium' }
+const wordClassification = { topic: 'education', level: 'easy' } as const
+const phraseClassification = { topic: 'travel', level: 'medium' } as const
 
 describe('entry topic and level JSON', () => {
   it.each(['word', 'phrase'] as const)(

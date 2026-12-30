@@ -62,6 +62,7 @@ beforeEach(() => {
 
 async function mountPage() {
   const wrapper = mount(ClassifyWordsPage, {
+    attachTo: document.body,
     global: { stubs: { RouterLink: true } },
   })
   await flushPromises()
