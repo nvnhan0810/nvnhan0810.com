@@ -10,6 +10,8 @@ pub mod migrate_wallets_legacy;
 
 pub mod create_todos_local_client;
 
+pub mod create_blog_local_client;
+
 pub mod retry_failed;
 
 pub mod todo_agent_sweep;

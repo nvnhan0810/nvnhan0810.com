@@ -717,3 +717,15 @@ worker is registered in `console queue:work`. Run the shared migrations before
 starting updated gateway/worker binaries. See [Todo setup](../todos/README.md) and
 [feature port](../docs/todos-feature-port.md). Local seed registers `todos-web`
 at port 5177. No legacy data is imported implicitly.
+
+## Blog
+
+`modules/blog` (DDD + CQRS) serves a personal blog under `/blog`. Posts are either
+`public` (with `draft`/`published` status) or `private`; private posts can be shared
+through a random 64-hex token link that expires (default 120 minutes, max 7 days) and
+is replaced whenever a new link is generated. Admin routes (`/blog/v1/admin/posts...`)
+require a bearer token of the system root account and support create, update, delete,
+share and revoke. Public routes: `GET /blog/v1/posts[?tag=]`, `GET /blog/v1/posts/{id}`
+and `GET /blog/v1/shared/{token}` (410 `share_expired` after expiry). Migrations live in
+`modules/blog/migrations` and are chained in the console migrator. Local seed registers
+`blog-web` at port 5178.

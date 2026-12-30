@@ -43,6 +43,7 @@ branch detached, branch chưa có upstream hoặc lịch sử local ahead/diverg
 | `wallets/` | Như portfolio | Không cần restart |
 | `todos/` | Như portfolio | Không cần restart |
 | `tools/` | Như portfolio | Không cần restart |
+| `blog/` | Như portfolio | Không cần restart |
 
 `index` và `ai-embedding-enrichment` đã được loại khỏi phạm vi deploy. Thay đổi ở
 các đường dẫn khác vẫn được pull nhưng không kích hoạt build app.
@@ -147,7 +148,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_deploy.p
 ## Deploy riêng từng app qua GitHub Actions
 
 Mỗi app có script `deploy.sh` trong thư mục source và workflow tương ứng trong
-`.github/workflows/`: `backend`, `foreign`, `identity`, `portfolio`, `todos`, `wallets`, `tools`.
+`.github/workflows/`: `backend`, `blog`, `foreign`, `identity`, `portfolio`, `todos`, `wallets`, `tools`.
 Workflow chạy khi push lên `main` có thay đổi trong app hoặc workflow, và hỗ trợ
 `workflow_dispatch` trên `main`.
 
@@ -167,3 +168,14 @@ Tools dùng `npm ci --include=dev` trong script riêng và build CI trước khi
 Cần đăng ký key `nvnhan0810_com_tools` trên deploy service để chạy `tools/deploy.sh`.
 Nginx cho tools dùng cấu hình `tools/deploy/nginx.conf`, phục vụ directory index
 (`/agent/` → `agent/index.html`) và trả 404 khi asset không tồn tại. Xem `tools/README.md`.
+
+### Các bước thủ công trên production cho blog
+
+Blog (`blog/`) dùng `blog/deploy.sh` và workflow `.github/workflows/blog.yml`. Trước
+lần deploy production đầu tiên cần làm thủ công, vì các bước này nằm ngoài repo:
+
+- Đăng ký SSO client `blog-web` với domain production của blog, và redirect URI
+  `/auth/callback` trên domain đó.
+- Đăng ký deploy target `nvnhan0810_com_blog` trên deploy service, trỏ tới checkout
+  chứa `blog/deploy.sh`.
+- Tạo vhost (nginx) phục vụ `blog/dist`, tương tự cách phục vụ tools.

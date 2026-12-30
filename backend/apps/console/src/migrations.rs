@@ -8,11 +8,13 @@ pub async fn apply(
     let foreign = sqlx::migrate!("../../modules/foreign/migrations");
     let todos = sqlx::migrate!("../../modules/todos/migrations");
     let wallets = sqlx::migrate!("../../modules/wallets/migrations");
+    let blog = sqlx::migrate!("../../modules/blog/migrations");
     let mut migrations: Vec<_> = identity
         .iter()
         .chain(foreign.iter())
         .chain(wallets.iter())
         .chain(todos.iter())
+        .chain(blog.iter())
         .cloned()
         .collect();
     migrations.sort_by_key(|m| (m.version, !m.migration_type.is_up_migration()));

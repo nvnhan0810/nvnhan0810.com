@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 todos = { path = "../../modules/todos" }
+blog = { path = "../../modules/blog" }
 wallets = { path = "../../modules/wallets" }
 app-telemetry = { path = "../../crates/app-telemetry" }
 app-resources = { path = "../../crates/app-resources" }
