@@ -17,6 +17,7 @@ export enum RoutePath {
   channels = '/youtube/channels',
   topics = '/topics',
   topicDetail = '/topics/:topic',
+  topicStep = '/topics/:topic/steps/:stepId',
   classify = '/topics/classify',
   media = '/media',
   mediaDetail = '/media/:id',
