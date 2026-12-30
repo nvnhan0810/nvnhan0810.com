@@ -7,6 +7,7 @@ import type { Vocabulary } from '@/domain/models'
 import { Head, Link, useForm } from '@/application/navigation'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
+import { appPath } from '@/path'
 import {
   fetchDictionaryPronounceUrl,
   playPronunciation,
@@ -62,7 +63,11 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
 
 <template>
   <Head title="Vocabulary" />
-  <AppLayout title="Vocabulary" heading="Vocabulary">
+  <AppLayout
+    title="Vocabulary"
+    heading="Vocabulary"
+    :back-href="appPath(RoutePath.profile)"
+  >
     <div v-if="items.length === 0" class="empty-state">
       No words yet. Look up a word and tap Save.
     </div>
