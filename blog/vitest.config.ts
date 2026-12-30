@@ -4,8 +4,8 @@ export default mergeConfig(
   vite,
   defineConfig({
     test: {
-      passWithNoTests: true,
       environment: "jsdom",
+      maxWorkers: 2,
       setupFiles: ["./src/__tests__/setup.ts"],
     },
   }),

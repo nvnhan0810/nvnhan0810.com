@@ -1,8 +1,8 @@
 import { shallowReactive } from "vue";
 import { ErrorCode, HttpStatus } from "../domain/constants";
 import type { Tokens, UserProfile } from "../domain/models";
-import type { AuthPort } from "./ports";
-import { ApiError, fetchJson, globalFetch } from "../infrastructure/transport";
+import type { AuthPort } from "../application/ports";
+import { ApiError, fetchJson, globalFetch } from "./transport";
 import { authorizationUrl, consumeTransaction } from "./oauth";
 const REFRESH_FAILURE_STATUSES: number[] = [400, 401, 403];
 const EXPIRY_LEEWAY_MS = 30000;
