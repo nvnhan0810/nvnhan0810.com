@@ -14,12 +14,13 @@ afterEach(() => {
 });
 
 describe("admin access", () => {
-  it("redirects to the SSO authorize endpoint with client_id=blog-web and PKCE when signed out", async () => {
+  it("routes signed-out visitors to login and starts PKCE on sign-in", async () => {
     createFakeApi({ ...signedOutIdentity }).install();
-    const { assign } = await mountBlog("/admin");
-    await settle();
-    expect(assign).toHaveBeenCalledTimes(1);
-    const url = new URL(assign.mock.calls[0][0] as string);
+    const { assign, router, wrapper } = await mountBlog("/admin");
+    expect(router.currentRoute.value.path).toBe("/login");
+    await wrapper.get("section button.primary").trigger("click");
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    const url = new URL(assign.mock.calls[0][0]);
     expect(url.origin + url.pathname).toBe(
       "https://api.example/auth/sso/authorize",
     );
@@ -60,18 +61,21 @@ describe("admin access", () => {
   it("on 401 refreshes the token once, then redirects to login", async () => {
     const api = createFakeApi({
       ...signedInIdentity(),
+      "POST /auth/sso/revoke": { status: 204 },
       "GET /admin/posts": { status: 401, body: { error: "invalid_token" } },
     });
     api.install();
-    const { assign } = await mountBlog("/admin");
-    await settle();
-    const refreshes = api.find("POST", "/auth/sso/token").length; // restore on boot
-    // Exactly one *extra* refresh attempt was triggered by the 401, and the
-    // request is not retried in a loop.
-    expect(api.find("GET", "/admin/posts").length).toBeLessThanOrEqual(2);
-    expect(refreshes).toBeGreaterThanOrEqual(2);
-    expect(refreshes).toBeLessThanOrEqual(3);
-    expect(assign).toHaveBeenCalledTimes(1);
-    expect(String(assign.mock.calls[0][0])).toContain("/auth/sso/authorize");
+    const { router } = await mountBlog("/admin");
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.path).toBe("/login"),
+    );
+    expect(api.calls.map((call) => call.path)).toEqual([
+      "/auth/sso/token",
+      "/auth/me",
+      "/admin/posts",
+      "/auth/sso/token",
+      "/admin/posts",
+      "/auth/sso/revoke",
+    ]);
   });
 });

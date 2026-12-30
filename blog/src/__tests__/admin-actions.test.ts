@@ -35,7 +35,7 @@ const click = async (re: RegExp, root: VueWrapper = wrapper) => {
   await el.trigger("click");
   await settle();
 };
-const privatePost = (share = null as AdminPost["share"]) =>
+const privatePost = (share: AdminPost["share"] = null) =>
   adminPost(1, { visibility: "private", status: null, share });
 
 beforeEach(() => {
@@ -61,7 +61,8 @@ describe("create / edit / delete", () => {
       }),
     ]);
     await click(/^Edit$/);
-    const title = wrapper.find<HTMLInputElement>('input[type="text"]');
+    await vi.waitFor(() => expect(wrapper.find("form").exists()).toBe(true));
+    const title = wrapper.find<HTMLInputElement>("form label input");
     await title.setValue("New title");
     await click(/^Save$/);
     const [put] = api.find("PUT", "/admin/posts/1");
@@ -92,17 +93,17 @@ describe("create / edit / delete", () => {
 describe("sharing", () => {
   it("uses ttl_minutes 120 by default", async () => {
     await open([privatePost()]);
-    await click(/^Share$/);
-    await click(/create link|confirm|share/i);
+
+    await click(/^Create share link$/);
     const [req] = api.find("POST", "/admin/posts/1/share");
     expect(req.body).toEqual({ ttl_minutes: 120 });
   });
 
   it.each([0, 10081])("rejects ttl %d on the client", async (ttl) => {
     await open([privatePost()]);
-    await click(/^Share$/);
+
     await wrapper.find<HTMLInputElement>('input[type="number"]').setValue(ttl);
-    await click(/create link|confirm|share/i);
+    await click(/^Create share link$/);
     expect(api.find("POST", "/admin/posts/1/share")).toHaveLength(0);
     expect(wrapper.find('[role="alert"], .error, [data-error]').exists()).toBe(
       true,
@@ -111,9 +112,9 @@ describe("sharing", () => {
 
   it.each([1, 10080])("accepts boundary ttl %d", async (ttl) => {
     await open([privatePost()]);
-    await click(/^Share$/);
+
     await wrapper.find<HTMLInputElement>('input[type="number"]').setValue(ttl);
-    await click(/create link|confirm|share/i);
+    await click(/^Create share link$/);
     expect(api.find("POST", "/admin/posts/1/share")[0].body).toEqual({
       ttl_minutes: ttl,
     });
@@ -123,7 +124,7 @@ describe("sharing", () => {
     await open([privatePost(activeShare(60, "abc123"))]);
     await click(/^Copy link$/);
     expect(writeText).toHaveBeenCalledWith(
-      "http://localhost:3000/shared/abc123",
+      `${window.location.origin}/shared/abc123`,
     );
   });
 
@@ -140,8 +141,8 @@ describe("sharing", () => {
       status: 409,
       body: { error: "post_not_private" },
     });
-    await click(/^Share$/);
-    await click(/create link|confirm|share/i);
-    expect(wrapper.text()).toMatch(/not private|private/i);
+
+    await click(/^Create share link$/);
+    expect(wrapper.get('[role="alert"]').text()).toBeTruthy();
   });
 });

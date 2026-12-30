@@ -16,24 +16,12 @@ async function openCreate() {
   api.install();
   ({ wrapper } = await mountBlog("/admin"));
   await settle();
-  const create = wrapper
-    .findAll("button, a")
-    .find((b) => /new post|create/i.test(b.text()));
-  await create!.trigger("click");
-  await settle();
+  await wrapper.get('a[href="/admin/posts/new"]').trigger("click");
+  await vi.waitFor(() => expect(wrapper.find("form").exists()).toBe(true));
 }
-
 const field = (label: string) =>
-  wrapper
-    .findAll("label")
-    .find(
-      (l) =>
-        l.text().replace("*", "").trim().toLowerCase() === label.toLowerCase(),
-    )!;
-const input = (label: string) => {
-  const target = field(label).attributes("for");
-  return wrapper.find<HTMLInputElement>(`#${target}`);
-};
+  wrapper.findAll("label").find((l) => l.text().trim().startsWith(label))!;
+const input = (label: string) => field(label).get("input, textarea");
 async function fill(values: {
   title?: string;
   short?: string;
@@ -104,6 +92,14 @@ describe("admin form: client validation blocks submit", () => {
     await fill(ok);
     await submit();
     expect(posts()).toHaveLength(1);
+    expect(posts()[0].body).toEqual({
+      title: ok.title,
+      short_description: ok.short,
+      body: ok.body,
+      tags: [ok.tags],
+      visibility: "public",
+      status: "draft",
+    });
   });
 });
 
@@ -116,11 +112,7 @@ describe("admin form: payload", () => {
       tags: "Vue, vue, NODE , node, ts",
     });
     await submit();
-    expect((posts()[0].body as { tags: string[] }).tags).toEqual([
-      "vue",
-      "node",
-      "ts",
-    ]);
+    expect(posts()[0].body).toMatchObject({ tags: ["vue", "node", "ts"] });
   });
 });
 
@@ -130,15 +122,14 @@ describe("admin form: server 422", () => {
       status: 422,
       body: {
         error: "validation_error",
-        errors: { title: ["Title is already taken"], tags: ["Too many tags"] },
+        errors: { title: "Title is already taken", tags: "Too many tags" },
       },
     });
     await fill({ title: "T", short: "s", body: "B", tags: "vue" });
     await submit();
-    const near = (label: string) =>
-      field(label).element.parentElement!.textContent ?? "";
+    const near = (label: string) => field(label).get(".error").text();
     expect(near("Title")).toContain("Title is already taken");
     expect(near("Tags")).toContain("Too many tags");
-    expect(near("Body")).not.toContain("Title is already taken");
+    expect(field("Body").find(".error").exists()).toBe(false);
   });
 });
