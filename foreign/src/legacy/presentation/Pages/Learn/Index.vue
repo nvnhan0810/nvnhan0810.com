@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { Volume2, Search } from 'lucide-vue-next'
 import { RoutePath } from '../../../../app/router/paths'
+import {
+  classificationFields,
+  isTopic,
+  isWordLevel,
+  TOPIC_LABELS,
+  WORD_LEVEL_LABELS,
+  type Topic,
+  type WordLevel,
+} from '../../../../modules/foreign/domain/topics'
 
 import { Head, Link, useForm } from '@/application/navigation'
 import DictionaryEntry from '@/Components/DictionaryEntry.vue'
@@ -117,6 +126,8 @@ const saveForm = useForm<{
   synonyms: string[]
   antonyms: string[]
   meanings: SaveMeaningPayload[]
+  topic: Topic | undefined
+  level: WordLevel | undefined
   phrases: PhraseEntry[]
   kind: 'word' | 'phrase'
   embed: boolean
@@ -129,6 +140,8 @@ const saveForm = useForm<{
   synonyms: [],
   antonyms: [],
   meanings: [],
+  topic: undefined,
+  level: undefined,
   phrases: [],
   kind: 'word',
   embed: false,
@@ -595,7 +608,18 @@ function submitSave(): void {
     antonyms: meaning.antonyms,
   }))
   saveForm.kind = activeKind.value
-  saveForm.phrases = activeResult.value.phrases ?? []
+  const { topic, level } = classificationFields(
+    activeResult.value.topic,
+    activeResult.value.level,
+  )
+  saveForm.topic = topic
+  saveForm.level = level
+  saveForm.phrases = (activeResult.value.phrases ?? []).map(
+    ({ topic, level, ...phrase }) => ({
+      ...phrase,
+      ...classificationFields(topic, level),
+    }),
+  )
   saveForm.embed = isEmbed.value
   const submittedWord = saveForm.word
   const submittedJson = canonicalEntryJson(currentEntryJson())
@@ -741,6 +765,12 @@ const saveButtonLabel = computed((): string => {
               <Volume2 :size="20" aria-hidden="true" />
             </button>
           </div>
+          <p v-if="isTopic(activeResult.topic)" class="pos-tag">
+            {{ TOPIC_LABELS[activeResult.topic] }}
+          </p>
+          <p v-if="isWordLevel(activeResult.level)" class="pos-tag">
+            {{ WORD_LEVEL_LABELS[activeResult.level] }}
+          </p>
           <p v-if="activeKind === 'phrase'" class="pos-tag">Phrase / idiom</p>
           <p v-if="activeResult.phonetic" class="card-subtitle lookup-phonetic">
             {{ activeResult.phonetic }}
@@ -820,6 +850,12 @@ const saveButtonLabel = computed((): string => {
                 :href="`${RoutePath.lookup}?q=${encodeURIComponent(phrase.word)}&kind=phrase`"
                 >{{ phrase.word }}</Link
               >
+              <p v-if="isTopic(phrase.topic)" class="pos-tag">
+                {{ TOPIC_LABELS[phrase.topic] }}
+              </p>
+              <p v-if="isWordLevel(phrase.level)" class="pos-tag">
+                {{ WORD_LEVEL_LABELS[phrase.level] }}
+              </p>
               <DictionaryEntry
                 :meanings="phrase.meanings"
                 :prefer-detail="false"
