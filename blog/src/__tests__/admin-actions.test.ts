@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { createFakeApi, signedInIdentity } from "./helpers/fakeApi";
 import { activeShare, adminPost, type AdminPost } from "./helpers/fixtures";
+import { controlByLabel } from "./helpers/form";
 import { freezeTime, mountBlog, settle } from "./helpers/mountBlog";
 
 let api: ReturnType<typeof createFakeApi>;
@@ -62,8 +63,7 @@ describe("create / edit / delete", () => {
     ]);
     await click(/^Edit$/);
     await vi.waitFor(() => expect(wrapper.find("form").exists()).toBe(true));
-    const title = wrapper.find<HTMLInputElement>("form label input");
-    await title.setValue("New title");
+    await controlByLabel(wrapper, "Title").setValue("New title");
     await click(/^Save$/);
     const [put] = api.find("PUT", "/admin/posts/1");
     expect(put.body).toMatchObject({

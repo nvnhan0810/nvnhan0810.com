@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { createFakeApi, signedInIdentity } from "./helpers/fakeApi";
 import { adminPost } from "./helpers/fixtures";
+import { controlByLabel, fieldByLabel } from "./helpers/form";
 import { mountBlog, settle } from "./helpers/mountBlog";
 
 let api: ReturnType<typeof createFakeApi>;
@@ -19,9 +20,7 @@ async function openCreate() {
   await wrapper.get('a[href="/admin/posts/new"]').trigger("click");
   await vi.waitFor(() => expect(wrapper.find("form").exists()).toBe(true));
 }
-const field = (label: string) =>
-  wrapper.findAll("label").find((l) => l.text().trim().startsWith(label))!;
-const input = (label: string) => field(label).get("input, textarea");
+const input = (label: string) => controlByLabel(wrapper, label);
 async function fill(values: {
   title?: string;
   short?: string;
@@ -127,9 +126,10 @@ describe("admin form: server 422", () => {
     });
     await fill({ title: "T", short: "s", body: "B", tags: "vue" });
     await submit();
-    const near = (label: string) => field(label).get(".error").text();
+    const near = (label: string) =>
+      fieldByLabel(wrapper, label).get(".error").text();
     expect(near("Title")).toContain("Title is already taken");
     expect(near("Tags")).toContain("Too many tags");
-    expect(field("Body").find(".error").exists()).toBe(false);
+    expect(fieldByLabel(wrapper, "Body").find(".error").exists()).toBe(false);
   });
 });
