@@ -88,6 +88,7 @@ export interface Reveal {
   memory_level?: number | null
   word: string
   phonetic?: string | null
+  audio_url?: string | null
   meanings?: Meaning[]
   definition?: string
   part_of_speech?: string | null

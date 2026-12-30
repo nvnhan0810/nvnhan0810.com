@@ -4,7 +4,7 @@ use super::{
     vocabulary::{ApiError, internal},
 };
 use crate::{
-    application::vocabulary::validate,
+    application::vocabulary::{optional_label, validate},
     domain::{dictionary::Entry, games},
 };
 use serde_json::{Value, json};
@@ -35,6 +35,8 @@ pub fn decode(data: &Value) -> Result<Entry, ApiError> {
         "antonyms":data["antonyms"].as_array().cloned().unwrap_or_default()
     }))
     .map_err(|_| bad("Invalid phrase"))?;
+    entry.topic = optional_label(&data["topic"], "invalid_topic").map_err(bad)?;
+    entry.level = optional_label(&data["level"], "invalid_level").map_err(bad)?;
     if let Some(audio) = data.get("audio_url") {
         let audio = audio.as_str().ok_or_else(|| bad("Invalid audio URL"))?;
         if !audio.is_empty() {
@@ -76,7 +78,7 @@ pub async fn upsert(
     owner: Uuid,
     entry: &Entry,
 ) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("INSERT INTO foreign_phrases(user_id,phrase,payload) VALUES($1,$2,$3) ON CONFLICT(user_id,phrase) DO UPDATE SET payload=EXCLUDED.payload,updated_at=now() RETURNING id")
+    sqlx::query_scalar("INSERT INTO foreign_phrases(user_id,phrase,payload) VALUES($1,$2,$3) ON CONFLICT(user_id,phrase) DO UPDATE SET payload=jsonb_strip_nulls(jsonb_build_object('topic',foreign_phrases.payload->'topic','level',foreign_phrases.payload->'level')) || EXCLUDED.payload,updated_at=now() RETURNING id")
         .bind(owner).bind(&entry.word).bind(serde_json::to_value(entry).expect("entry serialization"))
         .fetch_one(&mut **tx).await
 }

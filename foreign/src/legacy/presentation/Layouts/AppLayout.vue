@@ -5,12 +5,11 @@ import { useRoute } from 'vue-router'
 import {
   ArrowLeft,
   BookOpen,
-  Bookmark,
   CircleUserRound,
   Gamepad2,
   Headphones,
-  MessagesSquare,
   Languages,
+  Layers,
 } from 'lucide-vue-next'
 import type { PropType } from 'vue'
 import { appPath } from '@/path'
@@ -47,16 +46,11 @@ const nav = [
     match: (u: string) => u.startsWith(appPath(RoutePath.lookup)),
   },
   {
-    href: appPath(RoutePath.vocabulary),
-    label: 'Vocabulary',
-    icon: Bookmark,
-    match: (u: string) => u.startsWith(appPath(RoutePath.vocabulary)),
-  },
-  {
-    href: appPath(RoutePath.phrases),
-    label: 'Phrases',
-    icon: MessagesSquare,
-    match: (u: string) => u.startsWith(appPath(RoutePath.phrases)),
+    href: appPath(RoutePath.topics),
+    label: 'Topics',
+    icon: Layers,
+    match: (u: string) =>
+      u === RoutePath.topics || u.startsWith(`${RoutePath.topics}/`),
   },
   {
     href: appPath(RoutePath.media),
@@ -77,7 +71,10 @@ const nav = [
     href: appPath(RoutePath.profile),
     label: 'Profile',
     icon: CircleUserRound,
-    match: (u: string) => u.startsWith(appPath(RoutePath.profile)),
+    match: (u: string) =>
+      u.startsWith(appPath(RoutePath.profile)) ||
+      u.startsWith(appPath(RoutePath.vocabulary)) ||
+      u.startsWith(appPath(RoutePath.phrases)),
   },
 ]
 
@@ -150,8 +147,8 @@ onUnmounted(() => {
           :href="backHref"
           class="user-header-back"
           aria-label="Back"
-          ><ArrowLeft :size="20" aria-hidden="true" /></Link
-        >
+          ><ArrowLeft :size="20" aria-hidden="true"
+        /></Link>
         <span v-else class="user-header-spacer" aria-hidden="true" />
         <h1>{{ heading ?? title }}</h1>
         <span class="user-header-spacer" aria-hidden="true" />

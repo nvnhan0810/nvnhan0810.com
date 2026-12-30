@@ -53,6 +53,26 @@ API JSON `GET /foreign/pages?path=...`, `POST /foreign/actions` và `POST /forei
 
 Đã bỏ command/API/cấu hình import DB cũ. Migration đã deploy được giữ nguyên checksum; migration mới xóa bảng import và thêm schema tính năng. Không tự chuyển dữ liệu hoặc chạy DB production.
 
+## Topic and level
+
+Saved words and phrases have an optional `topic` (`daily-life`, `food`, `travel`, `work`, `technology`, `education`,
+`health`, `nature`, `people`, `entertainment`, `society`, `other`) and `level` (`easy`, `medium`, `hard`). Both live in
+the JSONB entry; page responses return them as `null` when unset.
+
+`POST /foreign/actions` with path `/home/lookup/save` accepts `data.topic` and `data.level` for words, phrases and each
+nested `data.phrases[]` item. An omitted or `null` field keeps the value currently in effect; other values are rejected
+with `invalid_topic` / `invalid_level`.
+
+Both endpoints below require a Bearer token and only see the caller's items.
+
+- `GET /foreign/vocabularies/unclassified?limit=50` (default 50, clamped to 1..100) returns
+  `{"items":[{"kind":"word|phrase","id":1,"word":"..."}],"total":12}`: items without a topic, words first then phrases,
+  each by id. `total` is not capped by `limit`. Word and phrase ids are independent.
+- `POST /foreign/vocabularies/classify` with `{"items":[{"kind":"word","id":1,"topic":"food","level":"easy"}]}`
+  (1–100 items, all fields required) returns `{"updated":n}` in one transaction. Words are written to the user's entry
+  override, not the shared dictionary. Errors are `{"error":code}`: 400 `invalid_items`, `invalid_topic`,
+  `invalid_level`; 404 `not_found` if any id is missing or owned by another user (nothing is updated).
+
 ## Transcript queue: Apalis + PostgreSQL
 
 API requests publish typed `TranscriptTask` jobs to PostgreSQL. All backend consumers,
@@ -264,3 +284,40 @@ and stops; later runs exit until the pause ends. Invalid output, timeouts and ot
 | `FOREIGN_EXAM_UTC_OFFSET_HOURS` | 7 |
 
 Invalid values make the command fail at startup.
+
+## Topic learning
+
+Words and phrases with a topic are grouped into steps of at most six items of
+the same topic and level (a missing level counts as `medium`). Steps are ordered
+easy, medium, hard, then by age, and are synchronised whenever they are read or
+started: new or reclassified items join a not-yet-passed step with room, passed
+steps never receive items, and empty steps are removed. Items without a topic do
+not take part.
+
+All endpoints require a bearer token; errors are `{"error": "<code>"}`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /foreign/topics` | Streak, points, unclassified count and per-topic progress |
+| `GET /foreign/topics/{topic}` | Steps with status, best score, strength and attempts |
+| `GET /foreign/topics/{topic}/steps/{step_id}` | Flash cards of an unlocked step |
+| `POST /foreign/topics/{topic}/steps/{step_id}/attempts` | Start a quiz (replaces the unfinished one) |
+| `POST /foreign/topic-attempts/{attempt_id}/answers` | Answer `{"question": 0, "option": 2}` |
+
+Error codes: `topic_not_found`, `step_not_found`, `attempt_not_found` (404),
+`step_locked` (403), `not_enough_words`, `already_answered`,
+`attempt_completed` (409) and `invalid_answer` (400).
+
+- **Status:** `passed` once any attempt passed (never locked again),
+  `available` when every earlier step is passed, otherwise `locked`.
+- **Quiz:** one question per item, alternating word-to-meaning and
+  meaning-to-word, four distinct options. A wrong answer on a word sets its
+  memory level to Forgot.
+- **Score:** `floor(correct * 100 / total)`; 80 passes. Each correct answer is
+  worth 10 points on the first completion of a step, 8 on the second and 5
+  afterwards, plus 10 for a perfect quiz. Failed attempts still earn points.
+- **Strength:** the latest score of a passed step, minus 10 for every started
+  three days beyond seven days without practice; below 60 it needs review.
+  Unpassed steps are 0 and topic progress is the average.
+- **Streak:** consecutive Asia/Ho_Chi_Minh days with a completed attempt,
+  still current if the last one was yesterday.

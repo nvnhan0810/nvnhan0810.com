@@ -39,7 +39,7 @@ pub fn reveal(entry: &Value) -> Value {
         .into_iter()
         .flatten()
         .find_map(|p| p["audio"].as_str().filter(|s| !s.is_empty()));
-    json!({"word":entry["word"],"phonetic":entry["phonetic"],"audio_url":audio,"meanings":meanings,"examples":entry["examples"],"example_translations":entry["example_translations"],"synonyms":entry["synonyms"],"antonyms":entry["antonyms"],"definition":definition(entry),"part_of_speech":entry["meanings"][0]["partOfSpeech"]})
+    json!({"word":entry["word"],"phonetic":entry["phonetic"],"audio_url":audio,"meanings":meanings,"examples":entry["examples"],"example_translations":entry["example_translations"],"synonyms":entry["synonyms"],"antonyms":entry["antonyms"],"definition":definition(entry),"part_of_speech":entry["meanings"][0]["partOfSpeech"],"topic":entry["topic"],"level":entry["level"]})
 }
 /// Select the least-practised sense, randomizing ties. Store only that sense
 /// in the private round so its clues, answers and review always agree.

@@ -1,3 +1,15 @@
+import {
+  classificationFields,
+  INVALID_TOPIC,
+  INVALID_WORD_LEVEL,
+  isTopic,
+  isWordLevel,
+  TOPICS,
+  WORD_LEVELS,
+  type Topic,
+  type WordLevel,
+} from '../../modules/foreign/domain/topics'
+
 export type Meaning = {
   part_of_speech: string | null
   definition: string
@@ -13,6 +25,8 @@ export type PhraseEntry = DictionaryLookupResult & { meanings: Meaning[] }
 export type DictionaryLookupResult = {
   phrases?: PhraseEntry[]
   word: string
+  topic?: Topic
+  level?: WordLevel
   phonetic?: string | null
   audio_url?: string | null
   example_translations?: Record<string, string>
@@ -155,6 +169,7 @@ export function entryToPrettyJson(
 ): string {
   return JSON.stringify(
     {
+      ...classificationFields(entry.topic, entry.level),
       phonetic: entry.phonetic ?? '',
       audio_url: entry.audio_url ?? '',
       examples: entry.examples ?? [],
@@ -168,18 +183,21 @@ export function entryToPrettyJson(
       synonyms: entry.synonyms ?? [],
       antonyms: entry.antonyms ?? [],
       meanings: JSON.parse(meaningsToPrettyJson(meanings)),
-      phrases: (entry.phrases ?? []).map(({ word, meanings, ...metadata }) => ({
-        word,
-        ...metadata,
-        ...(metadata.example_translations !== undefined
-          ? {
-              example_translations: normalizeExampleTranslations(
-                metadata.example_translations,
-              ),
-            }
-          : {}),
-        meanings: JSON.parse(meaningsToPrettyJson(meanings)),
-      })),
+      phrases: (entry.phrases ?? []).map(
+        ({ word, meanings, topic, level, ...metadata }) => ({
+          word,
+          ...metadata,
+          ...classificationFields(topic, level),
+          ...(metadata.example_translations !== undefined
+            ? {
+                example_translations: normalizeExampleTranslations(
+                  metadata.example_translations,
+                ),
+              }
+            : {}),
+          meanings: JSON.parse(meaningsToPrettyJson(meanings)),
+        }),
+      ),
     },
     null,
     2,
@@ -193,8 +211,12 @@ export function parseEntryJson(
   const meanings = parseMeaningsJson(raw)
   const decoded = JSON.parse(stripMarkdownFences(raw.trim()))
   if (Array.isArray(decoded)) return { meanings }
+  const { topic, level }: { topic?: unknown; level?: unknown } = decoded
+  if (topic != null && !isTopic(topic)) throw new Error(INVALID_TOPIC)
+  if (level != null && !isWordLevel(level)) throw new Error(INVALID_WORD_LEVEL)
   const result: Partial<DictionaryLookupResult> & { meanings: Meaning[] } = {
     meanings,
+    ...classificationFields(topic, level),
   }
   for (const key of ['phonetic', 'audio_url'] as const) {
     if (!(key in decoded)) continue
@@ -255,6 +277,8 @@ export function buildMeaningsAiPrompt(
   const isPhrase = kind === 'phrase'
   const schema = isPhrase
     ? `{
+  "topic": "people",
+  "level": "medium",
   "phonetic": "",
   "audio_url": "",
   "examples": ["We broke the ice by introducing ourselves."],
@@ -273,13 +297,15 @@ export function buildMeaningsAiPrompt(
   }]
 }`
     : `{
+  "topic": "people",
+  "level": "easy",
   "phonetic": "/ˈhæpi/",
   "audio_url": "",
   "examples": ["She looks happy today."],
   "example_translations": {"She looks happy today.": "Hôm nay cô ấy trông vui vẻ."},
   "synonyms": ["joyful"],
   "antonyms": ["sad"],
-  "phrases": [{"word":"look forward to","meanings":[{"part_of_speech":"phrasal verb","definition":"To feel pleased about a future event","definition_vi":"Cảm thấy vui và mong chờ một sự kiện sắp diễn ra.","examples":["I look forward to seeing you."],"example_translations":{"I look forward to seeing you.":"Tôi mong được gặp bạn."},"synonyms":[],"antonyms":[]}]}],
+  "phrases": [{"word":"look forward to","topic":"people","level":"medium","meanings":[{"part_of_speech":"phrasal verb","definition":"To feel pleased about a future event","definition_vi":"Cảm thấy vui và mong chờ một sự kiện sắp diễn ra.","examples":["I look forward to seeing you."],"example_translations":{"I look forward to seeing you.":"Tôi mong được gặp bạn."},"synonyms":[],"antonyms":[]}]}],
   "meanings": [{
     "part_of_speech": "adjective",
     "definition": "Feeling or showing pleasure",
@@ -304,6 +330,7 @@ ${
     : '- This is a standalone phrase / idiom / sentence saved independently. Describe only this phrase and return phrases: []; do not suggest or change other words or phrases. Do not create or save a word entry, choose a parent word, or attach this expression to any specific word. Put the explanation of the complete expression directly in top-level meanings, never inside phrases.'
 }
 - Describe the requested ${isPhrase ? 'expression, not the example idiom' : 'word, not the example word'} in the schema.
+- Choose exactly one topic (${TOPICS.join(', ')}) and one level (${WORD_LEVELS.join(', ')}) for the main entry and for each related phrase.
 - phonetic is IPA for the whole ${isPhrase ? 'expression' : 'word'}. Use an empty string if unknown.
 - audio_url is a verified HTTPS pronunciation audio URL. Preserve a valid existing URL; never invent a URL. Use an empty string if unavailable.
 - Top-level examples, synonyms, and antonyms apply to the whole ${isPhrase ? 'expression' : 'word'}. Sense-specific examples and related words belong inside meanings.

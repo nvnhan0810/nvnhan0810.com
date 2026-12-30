@@ -6,6 +6,7 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 import type { PhraseEntry } from '@/domain/meanings-json'
 import { playPronunciation } from '@/infrastructure/pronunciation'
 import { RoutePath } from '../../../../app/router/paths'
+import { appPath } from '@/path'
 
 const props = withDefaults(defineProps<{ items?: PhraseEntry[] }>(), {
   items: () => [],
@@ -32,7 +33,11 @@ async function pronounce(item: PhraseEntry) {
 </script>
 <template>
   <Head title="Phrases" />
-  <AppLayout title="Phrases" heading="Phrases">
+  <AppLayout
+    title="Phrases"
+    heading="Phrases"
+    :back-href="appPath(RoutePath.profile)"
+  >
     <div v-if="!items.length" class="empty-state">
       No phrases saved yet. Search a phrase or idiom in Lookup, use Copy prompt,
       then paste the AI JSON and Save. No linked word is required.
